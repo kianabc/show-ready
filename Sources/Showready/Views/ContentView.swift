@@ -81,7 +81,7 @@ struct ContentView: View {
                 Label("Save Selected…", systemImage: "square.and.arrow.down")
             }
             .disabled(store.approvedIDs.isEmpty)
-            .help(store.approvedIDs.isEmpty ? "Select versions first (A in the compare view)"
+            .help(store.approvedIDs.isEmpty ? "Pick a version above the photo first"
                                             : "Choose a folder and save all \(store.approvedIDs.count) selected photos")
             Button { store.export(store.exportIDs) } label: {
                 Label("Export…", systemImage: "square.and.arrow.up")
@@ -145,7 +145,7 @@ struct LibraryView: View {
             let visible = store.listingSections.flatMap(\.items)
             if !visible.isEmpty {
                 let total = store.estimate(ids: visible.map(\.id))
-                let approved = visible.filter(\.approved).count
+                let approved = visible.filter { $0.selectedIndex != nil }.count
                 HStack {
                     Text("\(visible.count) photos\(approved > 0 ? ", \(approved) selected" : "")")
                     Spacer()
@@ -193,10 +193,10 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(p.name).lineLimit(1)
-                        if p.approved {
+                        if let sel = p.selectedIndex {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(.green).font(.caption)
-                                .help("Selected for export")
+                                .help("Version \(sel + 1) will be saved")
                         }
                     }
                     HStack(spacing: 6) {
@@ -209,8 +209,13 @@ struct LibraryView: View {
                         if let c = p.lastCost { Text(c.dollarString) }
                     }
                     .font(.caption).foregroundStyle(.secondary)
+                    if p.needsSelection {
+                        Text("No version selected").font(.caption).foregroundStyle(.orange)
+                    }
                 }
             }
+            // Edited but nothing picked: faded so it stands out as left out of saves.
+            .opacity(p.needsSelection ? 0.45 : 1)
             .tag(p.id)
             .contextMenu {
                 if !store.listings.isEmpty {

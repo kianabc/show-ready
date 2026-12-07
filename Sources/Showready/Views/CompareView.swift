@@ -24,6 +24,9 @@ struct CompareView: View {
     var body: some View {
         VStack(spacing: 0) {
             controls.padding(10)
+            if !photo.results.isEmpty {
+                VersionStrip(photo: $photo).padding(.horizontal, 10).padding(.bottom, 8)
+            }
             Divider()
             GeometryReader { geo in
                 let rect = fittedRect(in: geo.size)
@@ -55,7 +58,7 @@ struct CompareView: View {
                 .contentShape(Rectangle())
                 .gesture(mode == .mark ? paintGesture(rect) : nil)
             }
-            if photo.chosenVersion?.structureSuspect == true {
+            if photo.viewedVersion?.structureSuspect == true {
                 Label("This version looks structurally different from the original. The AI may have redrawn parts of the building — compare carefully and re-run or discard it.",
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange).font(.callout).padding(8)
@@ -67,16 +70,10 @@ struct CompareView: View {
             }
         }
         .task(id: photo.url) { original = await load(photo.url) }
-        .task(id: photo.chosenResult) {
+        .task(id: photo.viewedVersion?.url) {
             edited = nil
-            if let r = photo.chosenResult { edited = await load(r) }
+            if let r = photo.viewedVersion?.url { edited = await load(r) }
             if edited != nil && mode == .original { mode = .compare }
-        }
-        .onChange(of: VersionKey(id: photo.id, chosen: photo.chosen)) { old, new in
-            // A different version of the *same* photo is on screen now, so the
-            // old selection no longer applies. Switching to another photo must
-            // not clear that photo's selection.
-            if old.id == new.id { photo.approved = false }
         }
         .onAppear { installKeyMonitor() }
         .onDisappear {
@@ -85,9 +82,9 @@ struct CompareView: View {
         }
     }
 
-    /// Left/right arrows switch versions, up/down move through the photo
-    /// list, and A toggles the selected-for-export mark — unless the user is
-    /// typing in a text field.
+    /// Left/right arrows browse versions (without changing the selection),
+    /// up/down move through the photo list, and A selects or unselects the
+    /// version on screen — unless the user is typing in a text field.
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -103,8 +100,8 @@ struct CompareView: View {
                 store.requestRemove(Array(store.selection))
                 return nil
             default:
-                if event.charactersIgnoringModifiers?.lowercased() == "a", photo.chosenResult != nil {
-                    photo.approved.toggle()
+                if event.charactersIgnoringModifiers?.lowercased() == "a", photo.viewedVersion != nil {
+                    photo.toggleSelection(photo.viewing)
                     return nil
                 }
                 return event
@@ -113,12 +110,7 @@ struct CompareView: View {
     }
 
     private func stepVersion(_ delta: Int) {
-        photo.chosen = min(max(photo.chosen + delta, 0), photo.results.count - 1)
-    }
-
-    private struct VersionKey: Equatable {
-        let id: PhotoItem.ID
-        let chosen: Int
+        photo.viewing = min(max(photo.viewing + delta, 0), photo.results.count - 1)
     }
 
     private var showEditedOnly: Bool { mode == .edited }
@@ -136,44 +128,19 @@ struct CompareView: View {
                     .disabled(photo.maskStrokes.isEmpty)
             }
             Spacer()
-            if photo.chosenResult != nil {
-                // Blue and clearly pressable until chosen, green once chosen.
-                Button { photo.approved.toggle() } label: {
-                    Label(photo.approved ? "Selected" : "Select",
-                          systemImage: photo.approved ? "checkmark.circle.fill" : "circle")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(photo.approved ? .green : .accentColor)
-                .help(photo.approved ? "This version will be exported (A toggles)"
-                                     : "Use this version for export (A)")
-            }
-            if photo.chosenResult != nil {
+            if photo.viewedVersion != nil {
                 Button { confirmDeleteVersion = true } label: { Image(systemName: "trash") }
-                    .help("Delete this version")
+                    .help("Delete the version on screen")
                     .confirmationDialog(
-                        "Delete version \(photo.chosen + 1) of \(photo.name)?",
+                        "Delete version \(photo.viewing + 1) of \(photo.name)?",
                         isPresented: $confirmDeleteVersion
                     ) {
                         Button("Delete Version", role: .destructive) {
-                            store.deleteVersion(photo.id, at: photo.chosen)
+                            store.deleteVersion(photo.id, at: photo.viewing)
                         }
                     } message: {
                         Text("The edited file is deleted. The original photo is not touched.")
                     }
-            }
-            if photo.results.count > 1 {
-                Button { stepVersion(-1) } label: { Image(systemName: "chevron.left") }
-                    .disabled(photo.chosen == 0)
-                    .help("Previous version (←)")
-                Picker("Version", selection: $photo.chosen) {
-                    ForEach(photo.results.indices, id: \.self) { i in
-                        Text("v\(i + 1)\(photo.results[i].structureSuspect ? " ⚠" : "")").tag(i)
-                    }
-                }
-                .frame(width: 130)
-                Button { stepVersion(1) } label: { Image(systemName: "chevron.right") }
-                    .disabled(photo.chosen == photo.results.count - 1)
-                    .help("Next version (→)")
             }
             Text("\(photo.size.width)×\(photo.size.height)").font(.caption).foregroundStyle(.secondary)
         }
@@ -251,6 +218,90 @@ struct CompareView: View {
 
     private func load(_ url: URL) async -> NSImage? {
         await Task.detached(priority: .userInitiated) { ImageTools.thumbnail(url, maxEdge: 2400) }.value
+    }
+}
+/// Every edited version of a photo as a thumbnail above the image. The
+/// selected one (the version that gets saved) has a green frame and a check;
+/// clicking a version selects and shows it, clicking the selected one again
+/// unselects it so the photo is left out of saves.
+struct VersionStrip: View {
+    @Binding var photo: PhotoItem
+    @State private var thumbs: [URL: NSImage] = [:]
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(photo.results.indices, id: \.self) { i in
+                        tile(i)
+                    }
+                }
+                .padding(.vertical, 3)
+            }
+            Spacer(minLength: 0)
+            status
+        }
+        .task(id: photo.results.map(\.url)) {
+            for url in photo.results.map(\.url) where thumbs[url] == nil {
+                thumbs[url] = await Task.detached(priority: .utility) {
+                    ImageTools.thumbnail(url, maxEdge: 240)
+                }.value
+            }
+        }
+    }
+
+    private var status: some View {
+        Group {
+            if let sel = photo.selectedIndex {
+                Label("Saving version \(sel + 1)", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                Label("No version selected — this photo won't be saved", systemImage: "circle.dashed")
+                    .foregroundStyle(.orange)
+            }
+        }
+        .font(.callout)
+        .fixedSize()
+    }
+
+    private func tile(_ i: Int) -> some View {
+        let v = photo.results[i]
+        let selected = photo.selectedIndex == i
+        let onScreen = photo.viewing == i
+        return Button { photo.toggleSelection(i) } label: {
+            ZStack(alignment: .topTrailing) {
+                Group {
+                    if let img = thumbs[v.url] {
+                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        Color.secondary.opacity(0.15)
+                    }
+                }
+                .frame(width: 96, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .opacity(selected || photo.selectedIndex == nil ? 1 : 0.7)
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.title3).foregroundStyle(.white, .green)
+                        .padding(3)
+                }
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(selected ? Color.green : (onScreen ? Color.accentColor : Color.secondary.opacity(0.3)),
+                                  lineWidth: selected || onScreen ? 3 : 1)
+            )
+            .overlay(alignment: .bottomLeading) {
+                Text("v\(i + 1)\(v.structureSuspect ? " ⚠" : "")")
+                    .font(.caption2.bold()).foregroundStyle(.white)
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(.black.opacity(0.6), in: Capsule())
+                    .padding(4)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(selected ? "Selected for saving. Click to unselect."
+                       : "Click to select this version for saving")
     }
 }
 #endif

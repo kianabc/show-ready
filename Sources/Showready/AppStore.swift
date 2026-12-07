@@ -28,12 +28,42 @@ struct PhotoItem: Identifiable {
     var listing: String = ""
     var status: PhotoStatus = .idle
     var results: [EditVersion] = []  // one per variation, newest run last
+    /// The version that gets saved, when `approved` is true.
     var chosen: Int = 0
-    /// The user approved the chosen version. Cleared when the chosen version changes.
+    /// A version is selected for saving. False means the user unselected it
+    /// (or there is nothing to select): the photo is skipped by Save Selected.
     var approved = false
+    /// The version on screen. Separate from the selection so browsing
+    /// versions never changes what gets saved.
+    var viewing: Int = 0
     var maskStrokes: [MaskStroke] = []
 
     var chosenVersion: EditVersion? { results.indices.contains(chosen) ? results[chosen] : nil }
+    var viewedVersion: EditVersion? { results.indices.contains(viewing) ? results[viewing] : nil }
+    /// The selected version's index, or nil when nothing is selected.
+    var selectedIndex: Int? { approved && results.indices.contains(chosen) ? chosen : nil }
+    /// Edited, but no version picked, so it would be left out of a save.
+    var needsSelection: Bool { !results.isEmpty && selectedIndex == nil }
+
+    /// Clicking a version selects it; clicking the selected one again unselects it.
+    mutating func toggleSelection(_ i: Int) {
+        guard results.indices.contains(i) else { return }
+        viewing = i
+        if selectedIndex == i {
+            approved = false
+        } else {
+            chosen = i
+            approved = true
+        }
+    }
+
+    /// New versions arrived: the newest is selected and shown.
+    mutating func selectNewest() {
+        guard !results.isEmpty else { return }
+        chosen = results.count - 1
+        viewing = chosen
+        approved = true
+    }
     var chosenResult: URL? { chosenVersion?.url }
     var lastCost: Double? { results.last?.cost }
 }
@@ -146,6 +176,11 @@ final class AppStore: ObservableObject {
         var photos: [Photo]
         var listings: [String]
         var currentListing: String?
+        /// 2 since the newest version became selected by default. Libraries
+        /// written before that (nil) had many edited photos with nothing
+        /// selected only because nobody pressed Select; those get their
+        /// newest version selected once on load.
+        var selectionModel: Int?
     }
 
     private var libraryURL: URL {
@@ -176,7 +211,8 @@ final class AppStore: ObservableObject {
                     })
             },
             listings: listings,
-            currentListing: currentListing
+            currentListing: currentListing,
+            selectionModel: 2
         )
         if let data = try? JSONEncoder().encode(snapshot) {
             try? data.write(to: libraryURL, options: .atomic)
@@ -200,10 +236,15 @@ final class AppStore: ObservableObject {
                 .map { EditVersion(url: $0.url, edits: $0.edits, altered: $0.altered,
                                    cost: $0.cost, structureScore: $0.structureScore,
                                    staged: $0.staged ?? false) }
-            item.chosen = item.results.indices.contains(p.chosen) ? p.chosen : max(item.results.count - 1, 0)
-            // Approval is only meaningful while the approved version still
-            // exists; a single surviving version is auto-selected.
-            item.approved = (p.approved && p.results.count == item.results.count) || item.results.count == 1
+            let lostVersions = p.results.count != item.results.count
+            if snapshot.selectionModel == nil || lostVersions {
+                // Older library, or the selected file may be gone: newest wins.
+                item.selectNewest()
+            } else {
+                item.chosen = item.results.indices.contains(p.chosen) ? p.chosen : max(item.results.count - 1, 0)
+                item.approved = p.approved && !item.results.isEmpty
+                item.viewing = item.chosen
+            }
             item.maskStrokes = p.maskStrokes
             if !item.results.isEmpty { item.status = .done }
             return item
@@ -347,12 +388,10 @@ final class AppStore: ObservableObject {
         return picked.isEmpty ? visible : picked
     }
 
-    /// A photo with exactly one version has an obvious export, so it is
-    /// selected automatically. The moment alternatives exist the choice is the
-    /// user's: the automatic selection is withdrawn and the Select button (or
-    /// A) takes over. Called after every result append.
+    /// The newest version is always selected when it arrives; the user picks
+    /// another (or none) from the version strip. Called after every result append.
     private func applyAutoSelection(at j: Int) {
-        photos[j].approved = photos[j].results.count == 1
+        photos[j].selectNewest()
     }
 
     /// Moves the single selection up (-1) or down (+1) through the photos the
@@ -468,28 +507,25 @@ final class AppStore: ObservableObject {
         }
     }
 
-    /// Deletes one edited version of a photo, and its file. The chosen index
-    /// follows the surviving versions, and a photo left with exactly one
-    /// version is auto-selected again.
+    /// Deletes one edited version of a photo, and its file. If it was the
+    /// selected version, the newest remaining one becomes selected.
     func deleteVersion(_ id: PhotoItem.ID, at index: Int) {
         guard let i = self.index(id), photos[i].results.indices.contains(index) else { return }
         let removed = photos[i].results.remove(at: index)
         deleteResultFile(removed.url)
         if photos[i].results.isEmpty {
             photos[i].chosen = 0
+            photos[i].viewing = 0
             photos[i].approved = false
             photos[i].status = .idle
+        } else if index == photos[i].chosen && photos[i].approved {
+            // The selected version is gone; the newest remaining takes over.
+            photos[i].selectNewest()
         } else {
-            // Deleting the version that was on screen lands on a different
-            // one, so any approval of the deleted version must not carry over.
-            let deletedTheChosen = index == photos[i].chosen
             if index < photos[i].chosen { photos[i].chosen -= 1 }
             photos[i].chosen = min(photos[i].chosen, photos[i].results.count - 1)
-            if photos[i].results.count == 1 {
-                photos[i].approved = true
-            } else if deletedTheChosen {
-                photos[i].approved = false
-            }
+            if index < photos[i].viewing { photos[i].viewing -= 1 }
+            photos[i].viewing = min(photos[i].viewing, photos[i].results.count - 1)
         }
     }
 
@@ -607,7 +643,6 @@ final class AppStore: ObservableObject {
                             structureScore: $1, staged: staged)
             }
             photos[j].results.append(contentsOf: versions)
-            photos[j].chosen = photos[j].results.count - versions.count
             photos[j].status = .done
             applyAutoSelection(at: j)
         } catch is CancellationError {
@@ -654,7 +689,6 @@ final class AppStore: ObservableObject {
                         switch result {
                         case .success(let out):
                             self.photos[j].results.append(EditVersion(url: out, edits: ["local auto-enhance"], altered: false, cost: 0))
-                            self.photos[j].chosen = self.photos[j].results.count - 1
                             self.photos[j].status = .done
                             self.applyAutoSelection(at: j)
                         case .failure(let e):
@@ -673,7 +707,7 @@ final class AppStore: ObservableObject {
     func saveApproved() {
         let ids = approvedIDs
         guard !ids.isEmpty else {
-            alert = "No selected photos yet. Open a photo and press Select (or the A key) on the versions you like."
+            alert = "No versions selected in this listing. Open a photo and click the version you want in the strip above it."
             return
         }
         export(ids)
