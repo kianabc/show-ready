@@ -330,7 +330,22 @@ final class AppStore: ObservableObject {
 
     // MARK: Selection / approval
 
-    var approvedIDs: [PhotoItem.ID] { photos.filter { $0.approved && $0.chosenResult != nil }.map(\.id) }
+    /// The photos the library is showing: the chosen listing, or everything.
+    /// Saving works on these only, so photos from another listing never ride
+    /// along into the folder the user picked.
+    var visiblePhotos: [PhotoItem] {
+        guard let current = currentListing else { return photos }
+        return photos.filter { $0.listing == current }
+    }
+
+    var approvedIDs: [PhotoItem.ID] { visiblePhotos.filter { $0.approved && $0.chosenResult != nil }.map(\.id) }
+
+    /// Highlighted photos in view, or every photo in view when none are highlighted.
+    var exportIDs: [PhotoItem.ID] {
+        let visible = visiblePhotos.map(\.id)
+        let picked = visible.filter { selection.contains($0) }
+        return picked.isEmpty ? visible : picked
+    }
 
     /// A photo with exactly one version has an obvious export, so it is
     /// selected automatically. The moment alternatives exist the choice is the
@@ -676,7 +691,12 @@ final class AppStore: ObservableObject {
             panel.canCreateDirectories = true
             panel.allowsMultipleSelection = false
             panel.title = "Save Photos"
-            panel.message = "Choose the folder to save \(ready.count) photo\(ready.count == 1 ? "" : "s") in. Use New Folder to make one."
+            let listingCount = Set(ready.map(\.listing)).count
+            var message = "Choose the folder to save \(ready.count) photo\(ready.count == 1 ? "" : "s") in. Use New Folder to make one."
+            if listingCount > 1 {
+                message += " These photos are from \(listingCount) listings, so each listing gets its own subfolder."
+            }
+            panel.message = message
             panel.prompt = "Save Here"
             if let last = settings.lastSaveFolder,
                FileManager.default.fileExists(atPath: last.path) {
@@ -689,7 +709,9 @@ final class AppStore: ObservableObject {
 
             Task {
                 let failures = await exportTo(folder, ids: ready.map(\.id))
-                NSWorkspace.shared.activateFileViewerSelecting([folder])
+                // Open the folder itself. Selecting it showed its parent, which
+                // looked like the photos had gone somewhere else.
+                NSWorkspace.shared.open(folder)
                 if !failures.isEmpty { alert = "Could not export: \(failures.joined(separator: ", "))" }
             }
         }

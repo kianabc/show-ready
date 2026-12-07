@@ -7,6 +7,8 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 
 ### Fixed
 - "Fire in fireplace" could put flames in an oven when the room had no fireplace. Fire now goes only in a real fireplace, and edits for things not in the photo (a TV, a fireplace) are skipped.
+- Saving now saves only the listing you're viewing, not every listing's selected photos. Photos from several listings (in All photos) still get one subfolder each, and the save dialog says so.
+- After saving, Finder opens the folder you chose instead of the folder above it.
 
 ## [0.8.0] — 2026-12-07
 

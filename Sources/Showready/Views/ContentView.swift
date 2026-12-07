@@ -83,11 +83,11 @@ struct ContentView: View {
             .disabled(store.approvedIDs.isEmpty)
             .help(store.approvedIDs.isEmpty ? "Select versions first (A in the compare view)"
                                             : "Choose a folder and save all \(store.approvedIDs.count) selected photos")
-            Button { store.export(store.selectedIDs.isEmpty ? store.photos.map(\.id) : store.selectedIDs) } label: {
+            Button { store.export(store.exportIDs) } label: {
                 Label("Export…", systemImage: "square.and.arrow.up")
             }
             .help("Choose a folder and export the highlighted photos (or all photos)")
-            .disabled(store.photos.allSatisfy { $0.chosenResult == nil })
+            .disabled(store.visiblePhotos.allSatisfy { $0.chosenResult == nil })
             Button { showInspector.toggle() } label: { Label("Edits", systemImage: "sidebar.right") }
         }
     }
