@@ -44,4 +44,35 @@ final class StagingTests: XCTestCase {
         XCTAssertEqual(decoded.stagingStyle, .none)
         XCTAssertEqual(decoded.kind, .interior)
     }
+
+    func testStagingRequestReachesThePrompt() {
+        var o = EditOptions.defaults(for: .interior)
+        o.staging = .modern
+        o.stagingRequest = "a workout room with a treadmill and an exercise bike"
+        let p = PromptBuilder.prompt(for: o)
+        XCTAssertTrue(p.contains("\"a workout room with a treadmill and an exercise bike\""))
+        XCTAssertTrue(p.contains("the room itself does not change"))
+        XCTAssertTrue(p.contains("strictly additive"))
+    }
+
+    func testExteriorStagingAddsWithoutBuilding() {
+        var o = EditOptions.defaults(for: .exterior)
+        o.staging = .warm
+        o.stagingRequest = "a BBQ and an outdoor table and chairs"
+        XCTAssertTrue(o.isMaterialAlteration)
+        XCTAssertTrue(o.summary.contains("virtually staged (warm)"))
+        let p = PromptBuilder.prompt(for: o)
+        XCTAssertTrue(p.contains("Virtually stage the outdoor space"))
+        XCTAssertTrue(p.contains("\"a BBQ and an outdoor table and chairs\""))
+        XCTAssertTrue(p.contains("Do not build anything"))
+        XCTAssertFalse(p.contains("Virtually stage this room"))
+    }
+
+    func testOptionsWithoutStagingNotesStillDecode() throws {
+        var dict = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(EditOptions.defaults(for: .exterior))) as! [String: Any]
+        dict.removeValue(forKey: "stagingNotes")
+        let o = try JSONDecoder().decode(EditOptions.self, from: JSONSerialization.data(withJSONObject: dict))
+        XCTAssertEqual(o.stagingRequest, "")
+    }
 }

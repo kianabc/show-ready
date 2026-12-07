@@ -107,6 +107,25 @@ struct EditPanel: View {
 struct OptionsForm: View {
     @Binding var o: EditOptions
 
+    /// Staging style, plus a free-text request that appears once staging is on.
+    @ViewBuilder private var stagingControls: some View {
+        let interior = o.kind == .interior
+        Picker("Virtual staging", selection: Binding(
+            get: { o.stagingStyle },
+            set: { o.staging = $0 })) {
+            ForEach(StagingStyle.allCases) { Text($0.label).tag($0) }
+        }
+        .help(interior
+              ? "Furnishes an empty or sparse room with realistic furniture. The room itself is not changed. Staged photos need a \"virtually staged\" MLS disclosure."
+              : "Adds outdoor furniture to an existing patio, deck or yard. Nothing is built and the house is not changed. Staged photos need a \"virtually staged\" MLS disclosure.")
+        if o.stagingStyle != .none {
+            TextField(interior ? "What to stage (optional), e.g. a workout room with a treadmill and an exercise bike"
+                               : "What to add (optional), e.g. a BBQ and an outdoor table and chairs",
+                      text: $o.stagingRequest, axis: .vertical)
+                .lineLimit(2...4)
+        }
+    }
+
     var body: some View {
         Section("Always") {
             Toggle("Color, exposure and white balance", isOn: $o.colorAndExposure)
@@ -133,12 +152,7 @@ struct OptionsForm: View {
                 Picker("TV screen", selection: $o.tvScreen) {
                     ForEach(TVScreen.allCases) { Text($0.label).tag($0) }
                 }
-                Picker("Virtual staging", selection: Binding(
-                    get: { o.stagingStyle },
-                    set: { o.staging = $0 })) {
-                    ForEach(StagingStyle.allCases) { Text($0.label).tag($0) }
-                }
-                .help("Furnishes an empty or sparse room with realistic furniture. The room itself is not changed. Staged photos need a \"virtually staged\" MLS disclosure.")
+                stagingControls
             }
         } else {
             Section("Exterior") {
@@ -149,6 +163,7 @@ struct OptionsForm: View {
                 Toggle("Greener lawn", isOn: $o.greenLawn)
                 Toggle("Remove cars, bins, hoses, debris", isOn: $o.removeCarsAndBins)
                 Toggle("Remove yard signs", isOn: $o.removeSigns)
+                stagingControls
             }
         }
         Section("Extra instructions") {

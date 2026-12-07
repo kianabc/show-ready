@@ -45,6 +45,17 @@ public enum StagingStyle: String, Codable, CaseIterable, Identifiable, Sendable 
         }
     }
 
+    /// How the style reads inside the prompt for outdoor spaces.
+    public var outdoorPromptDescription: String {
+        switch self {
+        case .none: return ""
+        case .modern: return "clean-lined modern outdoor furniture in neutral tones"
+        case .warm: return "warm, inviting outdoor furniture with cushions and planters"
+        case .scandinavian: return "simple light-wood outdoor furniture with pale cushions"
+        case .traditional: return "classic outdoor furniture in wood or wrought iron"
+        }
+    }
+
     /// How the style reads inside the prompt.
     public var promptDescription: String {
         switch self {
@@ -95,6 +106,15 @@ public struct EditOptions: Codable, Hashable, Sendable {
 
     public var stagingStyle: StagingStyle { staging ?? .none }
 
+    /// What the agent wants staged, in their own words ("make this a workout
+    /// room with a treadmill"). Optional so older saved options still decode.
+    public var stagingNotes: String? = nil
+
+    public var stagingRequest: String {
+        get { stagingNotes ?? "" }
+        set { stagingNotes = newValue }
+    }
+
     // Exterior.
     public var sky: SkyStyle = .keep
     public var twilight = false
@@ -142,7 +162,6 @@ public struct EditOptions: Codable, Hashable, Sendable {
             if fireInFireplace { s.append("virtual fire") }
             if tvScreen != .leave { s.append("TV screen \(tvScreen.rawValue)") }
             if removeReflections { s.append("reflections removed") }
-            if stagingStyle != .none { s.append("virtually staged (\(stagingStyle.rawValue))") }
         case .exterior:
             if sky != .keep { s.append("sky replaced (\(sky.rawValue))") }
             if twilight { s.append("virtual twilight") }
@@ -150,6 +169,7 @@ public struct EditOptions: Codable, Hashable, Sendable {
             if removeCarsAndBins { s.append("cars/bins removed") }
             if removeSigns { s.append("signs removed") }
         }
+        if stagingStyle != .none { s.append("virtually staged (\(stagingStyle.rawValue))") }
         if !customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { s.append("custom") }
         return s
     }
@@ -162,7 +182,7 @@ public struct EditOptions: Codable, Hashable, Sendable {
             return fireInFireplace || lightsOn || tvScreen == .scenic || declutter == .thorough
                 || stagingStyle != .none
         case .exterior:
-            return sky != .keep || twilight || greenLawn
+            return sky != .keep || twilight || greenLawn || stagingStyle != .none
         }
     }
 }

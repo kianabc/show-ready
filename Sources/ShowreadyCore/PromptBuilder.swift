@@ -31,6 +31,37 @@ public enum PromptBuilder {
         """
     }
 
+    /// Staging is strictly additive in both rooms and yards: furnishings go
+    /// into the photo and the building is untouchable. The agent's own words
+    /// pick what to add; the style only sets the look.
+    static func stagingInstructions(_ o: EditOptions) -> String {
+        let request = o.stagingRequest.trimmingCharacters(in: .whitespacesAndNewlines)
+        if o.kind == .interior {
+            let what = request.isEmpty
+                ? "furniture and decor appropriate to the room's function (a bedroom gets a bed, a living room a sofa, and so on)"
+                : "what the agent asked for, in this style. The agent's request: \"\(request)\". It may give the room a new use (for example a workout room or an office); stage it for that use, but the room itself does not change"
+            return """
+            - Virtually stage this room by ADDING furniture and decor into this exact photograph: tasteful, realistic \(o.stagingStyle.promptDescription). Add \(what). Staging is strictly additive — place furnishings into the photo and change NOTHING else:
+              - The room itself is untouchable. Every wall, window, door, doorway, opening, closet, stair, floor, ceiling, light fixture, outlet, vent and piece of trim stays exactly where it is in the original, at the same size and shape. The flooring, paint colors and finishes stay exactly as photographed. Do not redraw, reshape, enlarge, remodel or "improve" the room in any way.
+              - Never block a door, doorway, entrance, hallway or walkway. Every door and opening visible in the original must remain fully visible and usable, with clear space in front of it. Do not place any furniture in front of or against a door or opening, and leave realistic walking paths through the room.
+              - Keep windows, fireplaces, built-ins, radiators, vents and outlets visible; do not cover or hide them.
+              - Do not move, remove or replace anything already in the room. Only add.
+              - Added furniture must be correctly scaled for the room and grounded with natural shadows and reflections.
+            """
+        }
+        let what = request.isEmpty
+            ? "a few pieces suited to the space, such as a table and chairs or lounge seating on an existing patio or deck, and a couple of potted plants"
+            : "what the agent asked for, in this style. The agent's request: \"\(request)\""
+        return """
+        - Virtually stage the outdoor space by ADDING outdoor furniture and accessories into this exact photograph: tasteful, realistic \(o.stagingStyle.outdoorPromptDescription). Add \(what). Staging is strictly additive — place movable items into the photo and change NOTHING else:
+          - Place items only on existing flat ground: an existing patio, deck, porch, lawn or yard area. Do not build anything: no new decks, patios, pergolas, fences, walls, paths, steps, outdoor kitchens, fire pits set into the ground, or planting beds.
+          - The house and lot are untouchable: every wall, window, door, step, railing, roofline, fence, driveway, walkway, tree and planting bed stays exactly as photographed, at the same size and shape.
+          - Never block a door, gate, step, walkway or driveway; leave clear paths.
+          - Do not move, remove or replace anything already there. Only add.
+          - Added items must be correctly scaled and grounded with natural shadows that match the sunlight in the photo.
+        """
+    }
+
     public static func prompt(for o: EditOptions, hasMask: Bool = false) -> String {
         var lines: [String] = []
         lines.append("Edit this \(o.kind == .interior ? "interior" : "exterior") real estate photo so it looks professionally photographed and edited for an MLS listing.")
@@ -98,16 +129,6 @@ public enum PromptBuilder {
             case .black: lines.append("- If a TV or monitor is visible, make its screen a clean, glare-free black. If there is none, skip this; never add a TV.")
             case .scenic: lines.append("- If a TV is visible, put a calm, neutral landscape image on its screen, with no text or logos. If there is none, skip this; never add a TV or put an image on anything else (windows, oven doors, mirrors, cabinets).")
             }
-            if o.stagingStyle != .none {
-                lines.append("""
-                - Virtually stage this room by ADDING furniture and decor into this exact photograph: tasteful, realistic \(o.stagingStyle.promptDescription), appropriate to the room's function (a bedroom gets a bed, a living room a sofa, and so on). Staging is strictly additive — place furnishings into the photo and change NOTHING else:
-                  - The room itself is untouchable. Every wall, window, door, doorway, opening, closet, stair, floor, ceiling, light fixture, outlet, vent and piece of trim stays exactly where it is in the original, at the same size and shape. The flooring, paint colors and finishes stay exactly as photographed. Do not redraw, reshape, enlarge, remodel or "improve" the room in any way.
-                  - Never block a door, doorway, entrance, hallway or walkway. Every door and opening visible in the original must remain fully visible and usable, with clear space in front of it. Do not place any furniture in front of or against a door or opening, and leave realistic walking paths through the room.
-                  - Keep windows, fireplaces, built-ins, radiators, vents and outlets visible; do not cover or hide them.
-                  - Do not move, remove or replace anything already in the room. Only add.
-                  - Added furniture must be correctly scaled for the room and grounded with natural shadows and reflections.
-                """)
-            }
         case .exterior:
             switch o.sky {
             case .keep:
@@ -134,6 +155,10 @@ public enum PromptBuilder {
                 lines.append("- Remove temporary signs (yard signs, for-sale signs, lockbox signs). Do not remove house numbers.")
             }
             lines.append("- Keep power lines, poles, neighboring houses, and street features. They are permanent and must not be removed.")
+        }
+
+        if o.stagingStyle != .none {
+            lines.append(stagingInstructions(o))
         }
 
         if hasMask {
