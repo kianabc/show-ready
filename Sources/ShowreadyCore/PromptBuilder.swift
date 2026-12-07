@@ -12,6 +12,7 @@ public enum PromptBuilder {
     - The building must match the original exactly: the same number of doors, windows, steps, porch posts and railings, in the same positions, sizes and shapes. Do not move or redesign stairs, walkways, porches or planting beds. House and unit numbers stay exactly as photographed.
     - Do not make rooms or the lot look larger or smaller. Do not move, resize, add or remove walls, windows or doors. Under no circumstances redraw, remodel, simplify or "improve" any part of the building, whatever else this request says.
     - If a requested edit cannot be done without breaking these rules, skip that edit and leave that part of the photo unchanged.
+    - Each edit applies only to things that already exist in this photo. If an edit names something that is not there (a fireplace, a TV, a lawn, light fixtures), skip it. Never create the missing thing, and never apply the edit to a different object instead.
     - Do not add furniture, decor or objects unless explicitly asked below.
     - Keep materials, colors and finishes of permanent surfaces true to life. Do not hide damage or defects.
     - The result must look like a real, natural photograph taken by a professional real estate photographer. No illustration, no HDR halos, no oversaturation, no visible artifacts.
@@ -90,12 +91,12 @@ public enum PromptBuilder {
                 lines.append("- Turn on the existing light fixtures (ceiling lights, pendants, lamps, under-cabinet lights) with a warm, realistic glow. Do not add new fixtures.")
             }
             if o.fireInFireplace {
-                lines.append("- Add a realistic, modest, warm fire inside the existing fireplace firebox only.")
+                lines.append("- Fireplace fire, ONLY if this photo shows a real fireplace (a masonry or gas fireplace with an open firebox, set into a wall or chimney): add a realistic, modest, warm fire inside that firebox. An oven, range, stove, cooktop, microwave, grill, heater, TV or any other appliance is NOT a fireplace: never put flames, fire or glow in or on any of them. If there is no fireplace in this photo, skip this edit entirely and add no fire anywhere.")
             }
             switch o.tvScreen {
             case .leave: break
-            case .black: lines.append("- Make any TV or monitor screen a clean, glare-free black.")
-            case .scenic: lines.append("- Put a calm, neutral landscape image on any TV screen, with no text or logos.")
+            case .black: lines.append("- If a TV or monitor is visible, make its screen a clean, glare-free black. If there is none, skip this; never add a TV.")
+            case .scenic: lines.append("- If a TV is visible, put a calm, neutral landscape image on its screen, with no text or logos. If there is none, skip this; never add a TV or put an image on anything else (windows, oven doors, mirrors, cabinets).")
             }
             if o.stagingStyle != .none {
                 lines.append("""

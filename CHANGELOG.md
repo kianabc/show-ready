@@ -3,6 +3,11 @@
 All notable changes to Showready. One section per release, newest first.
 Versions follow semantic versioning: patch for fixes, minor for features.
 
+## [0.8.1] — 2026-12-07
+
+### Fixed
+- "Fire in fireplace" could put flames in an oven when the room had no fireplace. Fire now goes only in a real fireplace, and edits for things not in the photo (a TV, a fireplace) are skipped.
+
 ## [0.8.0] — 2026-12-07
 
 ### Added
