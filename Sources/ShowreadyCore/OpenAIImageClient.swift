@@ -38,6 +38,9 @@ public enum OpenAIError: LocalizedError, Sendable {
             case 401: return "OpenAI rejected the API key (401). Check it in Settings. \(message)"
             case 403: return "Access denied (403). Your OpenAI organization may need verification for image models. \(message)"
             case 429: return "Rate limited or out of credit (429). \(message)"
+            case 400 where message.lowercased().contains("does not exist")
+                        && message.lowercased().contains("model"):
+                return "OpenAI no longer offers this model. Pick another in Settings → AI model. (\(message))"
             default: return "OpenAI error \(status): \(message)"
             }
         case .badResponse(let s): return "Unexpected response from OpenAI: \(s)"

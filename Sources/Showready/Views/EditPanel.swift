@@ -116,6 +116,8 @@ struct OptionsForm: View {
             Toggle("Soften harsh shadows", isOn: $o.removeHarshShadows)
             Toggle("Remove watermarks and overlay text", isOn: $o.removeOverlays)
                 .help("Watermarks, site logos, address captions and stamps printed on the photo. Signs and house numbers in the scene itself are kept.")
+            Toggle("Remove stray small objects", isOn: $o.removeStrayObjects)
+                .help("A loose cable, or a lone small table or stool sitting in a corner. Nothing attached to the house is touched, and power lines stay.")
         }
         if o.kind == .interior {
             Section("Interior") {

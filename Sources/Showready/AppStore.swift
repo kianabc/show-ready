@@ -98,8 +98,14 @@ final class AppStore: ObservableObject {
     let workDir: URL
 
     init() {
-        settings = AppStore.load("settings") ?? AppSettings()
-        models = AppStore.load("models") ?? ModelCatalog.defaults
+        var loadedSettings: AppSettings = AppStore.load("settings") ?? AppSettings()
+        let loadedModels = ModelCatalog.removingRetired(AppStore.load("models") ?? ModelCatalog.defaults)
+        if !loadedModels.contains(where: { $0.id == loadedSettings.modelID }) {
+            // The saved model was retired by OpenAI; move to the default.
+            loadedSettings.modelID = loadedModels.first?.id ?? "gpt-image-2"
+        }
+        settings = loadedSettings
+        models = loadedModels
         calibration = AppStore.load("calibration") ?? Calibration()
         ledger = AppStore.load("ledger") ?? SpendLedger()
         // An OPENAI_API_KEY environment variable is used when the Keychain is empty (handy for CI and terminal runs).

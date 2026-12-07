@@ -3,6 +3,17 @@
 All notable changes to Showready. One section per release, newest first.
 Versions follow semantic versioning: patch for fixes, minor for features.
 
+## [0.8.0] — 2026-12-07
+
+### Added
+- "Remove stray small objects" option: takes out a loose cable or a lone small table or stool. Off by default; nothing attached to the house is touched.
+
+### Fixed
+- "The model 'gpt-image-1.5' does not exist" error. OpenAI retired GPT Image 1.5 and 1 Mini; they are removed, and anyone still set to one is moved to GPT Image 2.
+
+### Improved
+- Stronger structure lock: every AI edit now starts with a rule that walls, windows, doors, stairs, the roofline and everything built into the house stay exactly as photographed. Extra instructions can't override it.
+
 ## [0.7.1] — 2026-11-06
 
 ### Improved

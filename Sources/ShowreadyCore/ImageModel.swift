@@ -58,6 +58,18 @@ public struct ImageModel: Codable, Identifiable, Hashable, Sendable {
 }
 
 public enum ModelCatalog {
+    /// Model IDs OpenAI has shut down. Saved model lists and settings that
+    /// still name one are cleaned up at launch; the API answers
+    /// "model does not exist" for them. Confirmed against /v1/models on 2026-12-07.
+    public static let retiredIDs: Set<String> = ["gpt-image-1.5", "gpt-image-1-mini", "gpt-image-1"]
+
+    /// Drops retired models from a saved list. Falls back to the defaults
+    /// if nothing usable is left.
+    public static func removingRetired(_ models: [ImageModel]) -> [ImageModel] {
+        let kept = models.filter { !retiredIDs.contains($0.id) }
+        return kept.isEmpty ? defaults : kept
+    }
+
     /// Standard-tier prices from OpenAI's pricing page, checked 2026-11-05.
     public static let defaults: [ImageModel] = {
         let new: [ImageQuality] = [.low, .medium, .high, .xhigh, .max]
@@ -81,14 +93,6 @@ public enum ModelCatalog {
             ImageModel(id: "gpt-image-2.5-flare", displayName: "GPT Image 2.5 Flare",
                        textInputPerM: 5, imageInputPerM: 8, imageOutputPerM: 30,
                        sizeMode: .custom, qualities: new),
-            ImageModel(id: "gpt-image-1.5", displayName: "GPT Image 1.5 (legacy)",
-                       textInputPerM: 5, imageInputPerM: 8, imageOutputPerM: 32,
-                       sizeMode: .fixedThree, qualities: classic, sendsInputFidelity: true,
-                       notes: "Max 1536x1024. Reportedly retiring."),
-            ImageModel(id: "gpt-image-1-mini", displayName: "GPT Image 1 Mini (cheap)",
-                       textInputPerM: 2, imageInputPerM: 2.5, imageOutputPerM: 8,
-                       sizeMode: .fixedThree, qualities: classic,
-                       notes: "Cheapest. Max 1536x1024. Weaker at fine detail. Reportedly retiring."),
         ]
     }()
 }

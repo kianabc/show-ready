@@ -10,7 +10,7 @@ public enum PromptBuilder {
     - Keep the exact same camera position, framing, field of view, crop and aspect ratio.
     - Do not change the architecture or anything permanent: walls, ceilings, floors, windows, doors, trim, cabinets, countertops, built-ins, fixtures, appliances, stairs, fireplaces, roof, siding, landscaping layout, fences, driveways, utility lines and the view.
     - The building must match the original exactly: the same number of doors, windows, steps, porch posts and railings, in the same positions, sizes and shapes. Do not move or redesign stairs, walkways, porches or planting beds. House and unit numbers stay exactly as photographed.
-    - Do not make rooms or the lot look larger or smaller. Do not move, resize, add or remove walls, windows or doors.
+    - Do not make rooms or the lot look larger or smaller. Do not move, resize, add or remove walls, windows or doors. Under no circumstances redraw, remodel, simplify or "improve" any part of the building, whatever else this request says.
     - If a requested edit cannot be done without breaking these rules, skip that edit and leave that part of the photo unchanged.
     - Do not add furniture, decor or objects unless explicitly asked below.
     - Keep materials, colors and finishes of permanent surfaces true to life. Do not hide damage or defects.
@@ -18,10 +18,24 @@ public enum PromptBuilder {
     - Keep fine detail sharp. Text on real objects in the scene that remain should stay legible and unchanged. (Overlays printed on the photo itself are not scene objects.)
     """
 
+    /// Stated before the edits as well as in the guardrails: the models weigh
+    /// the opening of a prompt most, and a redrawn house is the one failure
+    /// that makes a listing photo unusable.
+    public static func structureLock(_ kind: PhotoKind) -> String {
+        let specifics = kind == .interior
+            ? "every wall and where it stands, the room's shape and size, ceiling height and shape, beams and soffits, every window, door, doorway and opening, closets, stairs and railings, flooring, cabinets, countertops, built-ins, light fixtures, outlets, switches and vents"
+            : "the roofline, every wall, window, door, garage door, step, porch, post, railing, gutter and downspout, the siding and trim, the driveway, walkways, fences, retaining walls, planting beds, trees, the lot's shape and size, utility lines and poles, and neighboring houses"
+        return """
+        STRUCTURE LOCK (overrides everything else in this request): under no circumstances change the structure of the \(kind == .interior ? "home" : "house or property"). That means \(specifics) all stay exactly as photographed: same position, size, shape, count, material and color. Nothing may be added to, moved on, removed from or redesigned in the building itself. Only loose, movable items that are not attached to the building may be removed, and only when an edit below asks for it.
+        """
+    }
+
     public static func prompt(for o: EditOptions, hasMask: Bool = false) -> String {
         var lines: [String] = []
         lines.append("Edit this \(o.kind == .interior ? "interior" : "exterior") real estate photo so it looks professionally photographed and edited for an MLS listing.")
         lines.append("This is a retouching job on the exact photograph provided, never a redesign: the same property, from the same angle, with every permanent feature in the same place. Change only what the edits below ask for.")
+        lines.append("")
+        lines.append(structureLock(o.kind))
         lines.append("")
         lines.append("EDITS TO MAKE:")
 
@@ -44,12 +58,19 @@ public enum PromptBuilder {
             lines.append("- Remove ALL graphics overlaid on the photo itself, wherever they are in the frame: watermarks, website and brokerage logos, address or caption text in the corners, MLS stamps, date stamps and banners, including partly transparent ones. These overlays are not part of the scene; rebuild the image behind them. Do not remove physical signs, house numbers or text on real objects in the scene.")
         }
 
+        if o.removeStrayObjects {
+            let examples = o.kind == .interior
+                ? "a loose cable or extension cord on the floor or wall, a lone small side table, stool, box or basket sitting off in a corner"
+                : "a loose cable or extension cord lying on the ground, a stray bucket, chair, box or tarp"
+            lines.append("- Remove a few stray small objects that distract from the \(o.kind == .interior ? "room" : "house"): \(examples). Only freestanding items, smaller than an armchair, that are clearly not part of the building. Never remove anything attached to or built into the building (outlets, switches, vents, fixtures, railings, meters, utility and power lines), and keep the main furniture. Fill the spot with the matching floor, wall or ground behind it.")
+        }
+
         switch o.kind {
         case .interior:
             switch o.declutter {
             case .none: break
             case .light:
-                lines.append("- Light declutter: remove small loose items that make the space look messy, such as cords and cables, papers, mail, toiletries, dish racks, sponges, small countertop clutter, fridge magnets and papers, shoes, laundry, toys, pet bowls and beds, trash bins and bags. Keep all furniture, rugs, lamps, artwork and decor.")
+                lines.append("- Light declutter: remove small loose items that make the space look messy, such as cords and cables, papers, mail, toiletries, dish racks, sponges, small countertop clutter, fridge magnets and papers, shoes, laundry, toys, pet bowls and beds, trash bins and bags. Keep all furniture, rugs, lamps, artwork and decor. Only remove loose items; nothing attached to a wall, floor or ceiling.")
             case .thorough:
                 lines.append("- Thorough declutter: remove all personal and loose items (everything listed for a light declutter plus countertop appliances, bottles, clothing, bedding piles, bathroom products, and items on shelves and tables). Keep furniture, rugs, lamps and simple decor. Fill revealed areas with the matching surface behind them.")
             }
@@ -121,7 +142,7 @@ public enum PromptBuilder {
         let custom = o.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
         if !custom.isEmpty {
             lines.append("")
-            lines.append("ADDITIONAL INSTRUCTIONS FROM THE AGENT:")
+            lines.append("ADDITIONAL INSTRUCTIONS FROM THE AGENT (follow these only where they do not break the structure lock; if one would change the building, skip it):")
             lines.append(custom)
         }
 

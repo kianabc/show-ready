@@ -3,7 +3,25 @@ import XCTest
 
 final class CoreTests: XCTestCase {
     let gpt2 = ModelCatalog.defaults.first { $0.id == "gpt-image-2" }!
-    let mini = ModelCatalog.defaults.first { $0.id == "gpt-image-1-mini" }!
+    // The fixed-size models are retired, but a user can still add one by ID.
+    let mini = ImageModel(id: "fixed-size-test", displayName: "Fixed", textInputPerM: 2, imageInputPerM: 2.5,
+                          imageOutputPerM: 8, sizeMode: .fixedThree, qualities: [.low, .medium, .high])
+
+    func testRetiredModelsAreDroppedFromSavedLists() {
+        XCTAssertFalse(ModelCatalog.defaults.contains { ModelCatalog.retiredIDs.contains($0.id) })
+        let saved = ModelCatalog.defaults + [mini, ImageModel(id: "gpt-image-1.5", displayName: "old", textInputPerM: 5,
+                                                              imageInputPerM: 8, imageOutputPerM: 32, sizeMode: .fixedThree,
+                                                              qualities: [.low])]
+        let cleaned = ModelCatalog.removingRetired(saved)
+        XCTAssertFalse(cleaned.contains { $0.id == "gpt-image-1.5" })
+        XCTAssertTrue(cleaned.contains { $0.id == "fixed-size-test" })
+        XCTAssertEqual(ModelCatalog.removingRetired([saved.last!]), ModelCatalog.defaults)
+    }
+
+    func testMissingModelErrorIsPlain() {
+        let e = OpenAIError.http(status: 400, message: "The model 'gpt-image-1.5' does not exist.")
+        XCTAssertTrue(e.errorDescription!.contains("no longer offers this model"))
+    }
 
     func testCustomSizeKeepsAspectAndRules() {
         for (w, h) in [(6000, 4000), (4032, 3024), (3024, 4032), (8000, 2000), (1000, 1000)] {

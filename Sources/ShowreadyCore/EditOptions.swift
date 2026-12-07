@@ -102,6 +102,16 @@ public struct EditOptions: Codable, Hashable, Sendable {
     public var removeCarsAndBins = true
     public var removeSigns = false
 
+    /// Remove a few stray, freestanding small objects (a loose cable, a lone
+    /// side table or stool). Optional so options saved by older builds still
+    /// decode; nil means off.
+    public var removeStrays: Bool? = nil
+
+    public var removeStrayObjects: Bool {
+        get { removeStrays ?? false }
+        set { removeStrays = newValue }
+    }
+
     public var customInstructions = ""
 
     public init() {}
@@ -121,6 +131,7 @@ public struct EditOptions: Codable, Hashable, Sendable {
         if straightenVerticals { s.append("vertical correction") }
         if removeHarshShadows { s.append("shadow softening") }
         if removeOverlays { s.append("watermark/overlay text removed") }
+        if removeStrayObjects { s.append("stray small objects removed") }
         switch kind {
         case .interior:
             if declutter != .none { s.append("declutter (\(declutter.rawValue))") }
