@@ -701,6 +701,14 @@ final class AppStore: ObservableObject {
     }
 
     var approvedIDs: [PhotoItem.ID] { visiblePhotos.filter { $0.approved && $0.chosenResult != nil }.map(\.id) }
+    /// True when several photos are highlighted (not just one room's angles):
+    /// Save then covers only those.
+    var savesHighlighted: Bool { selection.count > 1 && singleFocus == nil }
+    /// What the Save button saves: the highlighted photos that are ready when
+    /// several are highlighted, otherwise every ready photo in the list.
+    var saveIDs: [PhotoItem.ID] {
+        savesHighlighted ? approvedIDs.filter { selection.contains($0) } : approvedIDs
+    }
 
 
     /// Called after every result append. See `PhotoItem.versionsAdded`.
@@ -1357,9 +1365,11 @@ final class AppStore: ObservableObject {
 
     /// Exports every approved photo in one go.
     func saveApproved() {
-        let ids = approvedIDs
+        let ids = saveIDs
         guard !ids.isEmpty else {
-            alert = "No versions selected in this listing. Open a photo and click the version you want in the strip above it."
+            alert = savesHighlighted
+                ? "None of the highlighted photos has a version picked yet. Click the version you want in the strip above a photo, or click a single photo to save the whole list."
+                : "No versions selected in this listing. Open a photo and click the version you want in the strip above it."
             return
         }
         export(ids)

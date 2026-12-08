@@ -165,8 +165,9 @@ struct LibraryView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     // Save lives here, under the photos it saves, and only once
                     // there is something picked to save.
-                    let n = store.approvedIDs.count
-                    if n > 0 {
+                    let n = store.saveIDs.count
+                    let some = store.savesHighlighted
+                    if store.approvedIDs.count > 0 {
                         Toggle(isOn: Binding(get: { store.numberedNames }, set: { store.numberedNames = $0 })) {
                             Text("Name files in order (01 - Kitchen…)").font(.callout)
                         }
@@ -180,14 +181,15 @@ struct LibraryView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .help("Marks photos the AI changed, for MLS disclosure.")
                         Button { store.saveApproved() } label: {
-                            Label("Save All \(n) Ready Photo\(n == 1 ? "" : "s")", systemImage: "square.and.arrow.down")
+                            Label(some ? "Save \(n) Highlighted Photo\(n == 1 ? "" : "s")" : "Save All \(n) Ready Photo\(n == 1 ? "" : "s")", systemImage: "square.and.arrow.down")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.blue)
                         .controlSize(.large)
-                        .help("Saves every photo in this list that has a version picked (\(n)), not only the highlighted ones.")
+                        .disabled(n == 0)
+                        .help(some ? "Saves the highlighted photos that have a version picked. Click a single photo to save the whole list." : "Saves every photo in this list that has a version picked.")
                     }
                 }
                 .padding(10).background(.bar)

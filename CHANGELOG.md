@@ -37,7 +37,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 - "Tell the AI" box at the top of the edit panel for anything the switches don't cover, like "make the carpet look lighter". It can change how surfaces look, never the house itself. Photos edited this way are flagged in edit-log.csv.
 
 ### Fixed
-- The list footer said "24 selected" for photos with a version picked, which read like the highlighted photos. It now says "ready to save", and the button says "Save All 24 Ready Photos".
+- Save now follows the highlight: with several photos highlighted it saves only those ("Save 3 Highlighted Photos"); otherwise it saves every photo with a version picked ("Save All 24 Ready Photos"). The footer says "ready to save" instead of "selected".
 - Virtual staging looks less fake: fewer pieces, ordinary furniture with real texture, light and grain matched to the photo, and no signs or word art.
 - Dragging photos into an open project or onto the Projects screen did nothing. Drop anywhere in a project to add photos. On the Projects screen, Drop a folder to start a project named after it, or drop onto a project to add to it. A highlight shows where photos will go, and a message explains when nothing new was added.
 - "Apply to all interiors/exteriors" changed photos in every project; it now changes only the project you're in, and the button hides once every photo matches.
