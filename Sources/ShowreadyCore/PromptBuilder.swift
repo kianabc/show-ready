@@ -14,7 +14,7 @@ public enum PromptBuilder {
     - If a requested edit cannot be done without breaking these rules, skip that edit and leave that part of the photo unchanged.
     - Each edit applies only to things that already exist in this photo. If an edit names something that is not there (a fireplace, a TV, a lawn, light fixtures), skip it. Never create the missing thing, and never apply the edit to a different object instead.
     - Do not add furniture, decor or objects unless explicitly asked below.
-    - Keep materials, colors and finishes of permanent surfaces true to life. Do not hide damage or defects.
+    - Keep materials, colors and finishes of permanent surfaces true to life. COLOR FIDELITY: apart from any sky or time-of-day relighting asked for above (golden hour, sunset, twilight), do not warm up or cool down the photo as a whole; gray stays gray, white stays white, and every floor, wall, cabinet and countertop keeps the hue it has in the original (a cool gray vinyl plank floor must not turn into warm brown wood). Do not hide damage or defects.
     - The result must look like a real, natural photograph taken by a professional real estate photographer. No illustration, no HDR halos, no oversaturation, no visible artifacts.
     - Keep fine detail sharp. Text on real objects in the scene that remain should stay legible and unchanged. (Overlays printed on the photo itself are not scene objects.)
     """
@@ -124,7 +124,7 @@ public enum PromptBuilder {
                 lines.append("- Remove the photographer, camera, tripod and flash from mirrors and reflective surfaces.")
             }
             if o.lightsOn {
-                lines.append("- Turn on the existing light fixtures (ceiling lights, pendants, lamps, under-cabinet lights) with a warm, realistic glow. Do not add new fixtures.")
+                lines.append("- Turn on the existing light fixtures (ceiling lights, pendants, lamps, under-cabinet lights) so the bulbs and shades glow softly. Keep the glow on and just around the fixtures; it must not tint the room. Do not add new fixtures.")
             }
             if o.fireInFireplace {
                 lines.append("- Fireplace fire, ONLY if this photo shows a real fireplace (a masonry or gas fireplace with an open firebox, set into a wall or chimney): add a realistic, modest, warm fire inside that firebox. An oven, range, stove, cooktop, microwave, grill, heater, TV or any other appliance is NOT a fireplace: never put flames, fire or glow in or on any of them. If there is no fireplace in this photo, skip this edit entirely and add no fire anywhere.")

@@ -25,3 +25,14 @@ final class AgentInstructionsTests: XCTestCase {
         XCTAssertTrue(o.summary.contains("agent instructions: lighter carpet / warmer floors"))
     }
 }
+
+final class ColorFidelityTests: XCTestCase {
+    func testEveryPromptKeepsSurfaceColorsAndLightsDontTint() {
+        var o = EditOptions.defaults(for: .interior)
+        o.lightsOn = true
+        let p = PromptBuilder.prompt(for: o)
+        XCTAssertTrue(p.contains("COLOR FIDELITY"))
+        XCTAssertTrue(p.contains("must not tint the room"))
+        XCTAssertFalse(p.contains("warm, realistic glow"))
+    }
+}
