@@ -13,7 +13,9 @@ struct CompareView: View {
     }
 
     @State private var mode: Mode = .compare
-    @State private var split: CGFloat = 0.5
+    /// Where the before/after divider sits. Kept across photos and launches,
+    /// so it stays wherever the user last left it.
+    @AppStorage("compareSplit") private var split: Double = 0.5
     @State private var original: NSImage?
     @State private var edited: NSImage?
     @State private var brush: CGFloat = 0.025
