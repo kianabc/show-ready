@@ -471,6 +471,25 @@ final class AppStore: ObservableObject {
         }
     }
 
+    /// Files dropped on the home screen: into `project` when dropped on its
+    /// card, otherwise into a project named after the folder they came from.
+    func importDropped(_ urls: [URL], into project: String?) {
+        guard !urls.isEmpty else { return }
+        let name = project ?? Self.projectName(for: urls)
+        addListing(name)
+        openProject(name)
+        importURLs(urls)
+    }
+
+    static func projectName(for urls: [URL]) -> String {
+        guard let u = urls.first else { return "New Project" }
+        var isDir: ObjCBool = false
+        let folder = FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir) && isDir.boolValue
+            ? u : u.deletingLastPathComponent()
+        let n = folder.lastPathComponent
+        return n.isEmpty || n == "/" ? "New Project" : n
+    }
+
     func createProject(_ name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty else { return }
@@ -606,8 +625,15 @@ final class AppStore: ObservableObject {
         }
         let exts: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "dng", "cr2", "cr3", "nef", "arw"]
         let known = Set(photos.map(\.url))
-        let newFiles = files.filter { exts.contains($0.pathExtension.lowercased()) && !known.contains($0) }
-        guard !newFiles.isEmpty else { return }
+        let images = files.filter { exts.contains($0.pathExtension.lowercased()) }
+        let newFiles = images.filter { !known.contains($0) }
+        guard !newFiles.isEmpty else {
+            // Say why nothing happened instead of doing nothing.
+            alert = images.isEmpty
+                ? "No photos found in what you added. Show Ready takes JPEG, HEIC, PNG, TIFF and camera RAW files."
+                : "Those photos are already imported."
+            return
+        }
         Task {
             // Load a few photos at a time. One decode + Vision classification per
             // file is fine; dozens at once spike memory and get the app killed.

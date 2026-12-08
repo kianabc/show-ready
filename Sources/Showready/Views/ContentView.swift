@@ -6,6 +6,7 @@ import ShowreadyCore
 struct ContentView: View {
     @EnvironmentObject var store: AppStore
     @State private var showInspector = true
+    @State private var dropTargeted = false
 
     var body: some View {
         Group {
@@ -75,13 +76,13 @@ struct ContentView: View {
             }
         }
         .toolbar { toolbar }
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            for p in providers {
-                _ = p.loadObject(ofClass: URL.self) { url, _ in
-                    if let url { Task { @MainActor in store.importURLs([url]) } }
-                }
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            DroppedFiles.collect(providers) { store.importURLs($0) }
+        }
+        .overlay {
+            if dropTargeted {
+                DropHighlight(text: "Drop photos to add them to \(store.currentListing.map { $0.isEmpty ? "Unsorted" : $0 } ?? "this project")")
             }
-            return true
         }
         .confirmationDialog("Run this batch?",
                             isPresented: Binding(get: { store.pendingBatch != nil }, set: { if !$0 { store.pendingBatch = nil } })) {
@@ -287,8 +288,51 @@ struct LibraryView: View {
 }
 /// The screen the app opens to: every project as a card. Clicking one goes
 /// inside it; right-click deletes it.
+/// Collects the file URLs from a drop, then hands them over in one go.
+enum DroppedFiles {
+    static func collect(_ providers: [NSItemProvider], then done: @escaping @MainActor ([URL]) -> Void) -> Bool {
+        let fileProviders = providers.filter { $0.canLoadObject(ofClass: URL.self) }
+        guard !fileProviders.isEmpty else { return false }
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var urls: [URL] = []
+        for p in fileProviders {
+            group.enter()
+            _ = p.loadObject(ofClass: URL.self) { url, _ in
+                if let url, url.isFileURL { lock.lock(); urls.append(url); lock.unlock() }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            let sorted = urls.sorted { $0.lastPathComponent < $1.lastPathComponent }
+            MainActor.assumeIsolated { done(sorted) }
+        }
+        return true
+    }
+}
+
+/// The blue outline shown while files are dragged over a drop area.
+struct DropHighlight: View {
+    var text: String
+    var body: some View {
+        RoundedRectangle(cornerRadius: 14)
+            .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(0.08)))
+            .overlay {
+                Label(text, systemImage: "square.and.arrow.down")
+                    .font(.title3.weight(.semibold))
+                    .padding(.horizontal, 18).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+            }
+            .padding(8)
+            .allowsHitTesting(false)
+    }
+}
+
 struct ProjectsHomeView: View {
     @EnvironmentObject var store: AppStore
+    @State private var dropTargeted = false
+    @State private var cardDropTarget: String?
     @State private var showNewProject = false
     @State private var newName = ""
     @State private var hovered: String?
@@ -347,6 +391,11 @@ struct ProjectsHomeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
+        // Drop anywhere: a new project named after the folder.
+        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            DroppedFiles.collect(providers) { store.importDropped($0, into: nil) }
+        }
+        .overlay { if dropTargeted && cardDropTarget == nil { DropHighlight(text: "Drop photos to start a new project") } }
         .alert("New Project", isPresented: $showNewProject) {
             TextField("Address or name", text: $newName)
             Button("Create") { store.createProject(newName); newName = "" }
@@ -385,6 +434,18 @@ struct ProjectsHomeView: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 ? p.id : (hovered == p.id ? nil : hovered) }
+        // Drop on a card: add to that project.
+        .onDrop(of: [.fileURL], isTargeted: Binding(
+            get: { cardDropTarget == p.id },
+            set: { cardDropTarget = $0 ? p.id : (cardDropTarget == p.id ? nil : cardDropTarget) })) { providers in
+            DroppedFiles.collect(providers) { store.importDropped($0, into: p.name) }
+        }
+        .overlay {
+            if cardDropTarget == p.id {
+                RoundedRectangle(cornerRadius: 14).strokeBorder(Color.accentColor, lineWidth: 3).padding(-6)
+                    .allowsHitTesting(false)
+            }
+        }
         .contextMenu {
             Button("Open") { store.openProject(p.name) }
             if !p.name.isEmpty {
