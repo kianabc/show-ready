@@ -62,20 +62,15 @@ struct EditPanel: View {
         let e = store.estimate(for: p)
         let selected = store.selectedIDs
         return Section("Cost") {
-            LabeledContent("Model", value: "\(store.model.displayName), \(store.effectiveQuality.label)")
-            Text("Model and quality apply to every photo — change them in Settings.")
-                .font(.caption).foregroundStyle(.secondary)
             LabeledContent("This photo", value: "≈ \(e.dollars.dollarString)")
             if selected.count > 1 {
                 LabeledContent("\(selected.count) selected", value: "≈ \(store.estimate(ids: selected).dollarString)")
             }
-            LabeledContent("Output", value: store.outputSize(for: p).description)
-            Text("Estimate is \(e.basisLabel).").font(.caption).foregroundStyle(.secondary)
-            if let c = p.lastCost {
-                LabeledContent("Last run (actual)", value: c.dollarString)
+            // Model, quality, output size and how the estimate is made live in
+            // Settings; only the actual charge after an AI edit is shown here.
+            if let c = p.lastCost, c > 0 {
+                LabeledContent("Last AI edit (actual)", value: c.dollarString)
             }
-            Button("Add credit to OpenAI…") { NSWorkspace.shared.open(OpenAILinks.billing) }
-                .buttonStyle(.link)
         }
     }
 
