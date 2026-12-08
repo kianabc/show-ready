@@ -88,44 +88,59 @@ struct EditPanel: View {
                       systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
-            // Without a key, the free Quick Enhance is the main button and the
-            // AI button leads to setup.
+            // Two square tiles side by side. Without a key the free Quick
+            // Enhance is the highlighted one and the AI tile leads to setup.
             let hasKey = !store.apiKey.isEmpty
-            Button {
-                store.requestRun(ids)
-            } label: {
-                Label(hasKey ? (ids.count > 1 ? "Edit \(ids.count) photos with AI  ≈\(est.dollarString)"
-                                             : "Edit with AI  ≈\(est.dollarString)")
-                             : "Edit with AI (connect OpenAI)",
-                      systemImage: "sparkles")
-                    .frame(maxWidth: .infinity)
+            HStack(spacing: 10) {
+                ActionTile(icon: "sparkles",
+                           title: ids.count > 1 ? "Edit \(ids.count) with AI" : "Edit with AI",
+                           subtitle: hasKey ? "≈ \(est.dollarString)" : "Connect OpenAI",
+                           highlighted: hasKey) { store.requestRun(ids) }
+                    .disabled(store.isRunning || ids.isEmpty)
+                ActionTile(icon: "wand.and.stars",
+                           title: ids.count > 1 ? "Quick Enhance \(ids.count)" : "Quick Enhance",
+                           subtitle: "Free, no API key",
+                           highlighted: !hasKey) { store.quickEnhance(ids) }
+                    .disabled(ids.isEmpty)
+                    .help("Brightens, balances color and sharpens, right on this Mac. No API key, no cost.")
             }
-            .modifier(Prominent(on: hasKey))
-            .controlSize(.large)
-            .disabled(store.isRunning || ids.isEmpty)
-            Button { store.quickEnhance(ids) } label: {
-                Label(ids.count > 1 ? "Quick Enhance \(ids.count) photos (free)" : "Quick Enhance (free)",
-                      systemImage: "wand.and.stars")
-                    .frame(maxWidth: .infinity)
-            }
-            .modifier(Prominent(on: !hasKey))
-            .controlSize(.large)
-            .disabled(ids.isEmpty)
-            Text("Quick Enhance brightens, balances color and sharpens, right on this Mac. No API key, no cost.")
-                .font(.caption).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .background(.bar)
     }
 }
 
-/// The filled accent style for the one button that should draw the eye.
-private struct Prominent: ViewModifier {
-    var on: Bool
-    func body(content: Content) -> some View {
-        if on { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) }
+/// A big square-ish button: icon, title, and a short line under it.
+private struct ActionTile: View {
+    var icon: String
+    var title: String
+    var subtitle: String
+    var highlighted: Bool
+    var action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 26, weight: .medium))
+                Text(title).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                Text(subtitle).font(.caption)
+                    .foregroundStyle(highlighted ? Color.white.opacity(0.85) : .secondary)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(highlighted ? Color.white : Color.primary)
+            .frame(maxWidth: .infinity, minHeight: 96)
+            .background(RoundedRectangle(cornerRadius: 12)
+                .fill(highlighted ? Color.accentColor : Color.primary.opacity(hovering ? 0.12 : 0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(Color.primary.opacity(highlighted ? 0 : 0.12)))
+            .brightness(highlighted && hovering ? 0.06 : 0)
+            .opacity(enabled ? 1 : 0.45)
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
