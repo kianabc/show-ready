@@ -37,6 +37,14 @@ struct PhotoItem: Identifiable {
     /// versions never changes what gets saved.
     var viewing: Int = 0
     var maskStrokes: [MaskStroke] = []
+    /// Index of the first version the user hasn't looked at yet; nil when
+    /// everything has been seen. Drives the "New" badges.
+    var firstNew: Int? = nil
+
+    var hasNewVersions: Bool { firstNew.map { results.indices.contains($0) } ?? false }
+    func isNew(_ i: Int) -> Bool { firstNew.map { i >= $0 } ?? false }
+    /// When Edit was last clicked for this photo.
+    var lastEditRequested: Date? { results.compactMap(\.requestedAt).max() }
 
     var chosenVersion: EditVersion? { results.indices.contains(chosen) ? results[chosen] : nil }
     var viewedVersion: EditVersion? { results.indices.contains(viewing) ? results[viewing] : nil }
@@ -57,7 +65,21 @@ struct PhotoItem: Identifiable {
         }
     }
 
-    /// New versions arrived: the newest is selected and shown.
+    /// New versions arrived. The very first version is selected for the
+    /// user; after that their pick stands (or stays empty if they cleared
+    /// it), so a re-edit never changes what gets saved. The new version is
+    /// put on screen and marked New either way.
+    mutating func versionsAdded(count: Int) {
+        guard count > 0, !results.isEmpty else { return }
+        let first = results.count - count
+        if firstNew == nil || !results.indices.contains(firstNew!) { firstNew = first }
+        viewing = results.count - 1
+        if first == 0 {
+            chosen = viewing
+            approved = true
+        }
+    }
+
     mutating func selectNewest() {
         guard !results.isEmpty else { return }
         chosen = results.count - 1
@@ -79,6 +101,10 @@ struct EditVersion: Equatable, Sendable {
     /// Staged results legitimately add furniture edges, so they are judged
     /// against the lower staging threshold instead of the relight one.
     var staged: Bool = false
+    /// When the user clicked Edit for the batch that made this version. One
+    /// time for the whole batch, so photos edited together sort together
+    /// however long each one took.
+    var requestedAt: Date? = nil
 
     /// The AI changed the structure of the scene; the user should review before using it.
     var structureSuspect: Bool {
@@ -103,12 +129,14 @@ struct AppSettings: Codable, Equatable {
     var defaultExteriorOptions: EditOptions? = nil
     /// Where the last save went; the save dialog opens there next time.
     var lastSaveFolder: URL? = nil
+    /// Photo list order. Optional so settings saved by older builds still decode.
+    var sortRecentFirst: Bool? = nil
 }
 
 @MainActor
 final class AppStore: ObservableObject {
     @Published var photos: [PhotoItem] = [] { didSet { scheduleLibrarySave() } }
-    @Published var selection: Set<PhotoItem.ID> = []
+    @Published var selection: Set<PhotoItem.ID> = [] { didSet { scheduleLibrarySave() } }
     @Published var settings: AppSettings { didSet { save(settings, "settings") } }
     @Published var models: [ImageModel] { didSet { save(models, "models") } }
     @Published var calibration: Calibration { didSet { save(calibration, "calibration") } }
@@ -120,6 +148,8 @@ final class AppStore: ObservableObject {
     @Published var listings: [String] = [] { didSet { scheduleLibrarySave() } }
     /// New imports go into this listing; nil means unsorted.
     @Published var currentListing: String? { didSet { scheduleLibrarySave() } }
+    /// The project browser the app opens to. Off while inside a project.
+    @Published var showingProjects = true
 
     private var runTask: Task<Void, Never>?
     private var librarySaveTask: Task<Void, Never>?
@@ -162,6 +192,7 @@ final class AppStore: ObservableObject {
             var structureScore: Double?
             // Optional so libraries saved by older builds still decode.
             var staged: Bool?
+            var requestedAt: Date?
         }
         struct Photo: Codable {
             var url: URL
@@ -172,15 +203,15 @@ final class AppStore: ObservableObject {
             var approved: Bool
             var maskStrokes: [MaskStroke]
             var results: [Version]
+            var firstNew: Int?
         }
         var photos: [Photo]
         var listings: [String]
         var currentListing: String?
-        /// 2 since the newest version became selected by default. Libraries
-        /// written before that (nil) had many edited photos with nothing
-        /// selected only because nobody pressed Select; those get their
-        /// newest version selected once on load.
+        /// 2 since selection became "click a version in the strip".
         var selectionModel: Int?
+        /// The photo on screen at quit, so the app reopens where it was.
+        var selectedPhoto: URL?
     }
 
     private var libraryURL: URL {
@@ -207,12 +238,14 @@ final class AppStore: ObservableObject {
                     results: p.results.map {
                         LibrarySnapshot.Version(url: $0.url, edits: $0.edits, altered: $0.altered,
                                                 cost: $0.cost, structureScore: $0.structureScore,
-                                                staged: $0.staged)
-                    })
+                                                staged: $0.staged, requestedAt: $0.requestedAt)
+                    },
+                    firstNew: p.firstNew)
             },
             listings: listings,
             currentListing: currentListing,
-            selectionModel: 2
+            selectionModel: 2,
+            selectedPhoto: photos.first { selection.contains($0.id) }?.url
         )
         if let data = try? JSONEncoder().encode(snapshot) {
             try? data.write(to: libraryURL, options: .atomic)
@@ -235,21 +268,27 @@ final class AppStore: ObservableObject {
                 .filter { FileManager.default.fileExists(atPath: $0.url.path) }
                 .map { EditVersion(url: $0.url, edits: $0.edits, altered: $0.altered,
                                    cost: $0.cost, structureScore: $0.structureScore,
-                                   staged: $0.staged ?? false) }
+                                   staged: $0.staged ?? false, requestedAt: $0.requestedAt) }
+            // The user's pick stands. If version files went missing the
+            // index can't be trusted, so the pick is cleared (unless only one
+            // version is left, which is the obvious choice).
             let lostVersions = p.results.count != item.results.count
-            if snapshot.selectionModel == nil || lostVersions {
-                // Older library, or the selected file may be gone: newest wins.
-                item.selectNewest()
-            } else {
-                item.chosen = item.results.indices.contains(p.chosen) ? p.chosen : max(item.results.count - 1, 0)
-                item.approved = p.approved && !item.results.isEmpty
-                item.viewing = item.chosen
-            }
+            item.chosen = item.results.indices.contains(p.chosen) ? p.chosen : max(item.results.count - 1, 0)
+            item.approved = !item.results.isEmpty && (lostVersions ? item.results.count == 1 : p.approved)
+            item.viewing = item.chosen
+            if !lostVersions { item.firstNew = p.firstNew }
             item.maskStrokes = p.maskStrokes
             if !item.results.isEmpty { item.status = .done }
             return item
         }
-        if let first = photos.first { selection = [first.id] }
+        // Reopen on the photo that was on screen, as long as it is in the
+        // listing being shown; otherwise the first photo of that listing.
+        let visible = visiblePhotos
+        if let url = snapshot.selectedPhoto, let p = visible.first(where: { $0.url == url }) {
+            selection = [p.id]
+        } else if let first = visible.first {
+            selection = [first.id]
+        }
         regenerateThumbnails()
     }
 
@@ -339,7 +378,52 @@ final class AppStore: ObservableObject {
         }
     }
 
-    // MARK: Listings
+    // MARK: Listings (shown to the user as projects)
+
+    struct ProjectSummary: Identifiable {
+        /// The listing name; "" is the Unsorted project.
+        var name: String
+        var id: String { name }
+        var title: String { name.isEmpty ? "Unsorted" : name }
+        var photoCount: Int
+        var editedCount: Int
+        var selectedCount: Int
+        var cover: NSImage?
+    }
+
+    /// Every project for the home screen, in creation order, with Unsorted
+    /// last when it has photos.
+    var projects: [ProjectSummary] {
+        var names = listings
+        for p in photos where !p.listing.isEmpty && !names.contains(p.listing) { names.append(p.listing) }
+        if photos.contains(where: { $0.listing.isEmpty }) { names.append("") }
+        return names.map { n in
+            let items = photos.filter { $0.listing == n }
+            let cover = items.first(where: { $0.selectedIndex != nil && $0.thumbnail != nil })?.thumbnail
+                ?? items.first(where: { $0.thumbnail != nil })?.thumbnail
+            return ProjectSummary(name: n, photoCount: items.count,
+                                  editedCount: items.filter { !$0.results.isEmpty }.count,
+                                  selectedCount: items.filter { $0.selectedIndex != nil }.count,
+                                  cover: cover)
+        }
+    }
+
+    /// Goes inside a project: the library shows only its photos, imports go into it.
+    func openProject(_ name: String) {
+        currentListing = name
+        showingProjects = false
+        let visible = visiblePhotos
+        if !visible.contains(where: { selection.contains($0.id) }) {
+            selection = visible.first.map { [$0.id] } ?? []
+        }
+    }
+
+    func createProject(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        addListing(n)
+        openProject(n)
+    }
 
     func addListing(_ name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -348,8 +432,44 @@ final class AppStore: ObservableObject {
         currentListing = n
     }
 
+    /// Removes a listing and all its photos from the app. Edited versions are
+    /// deleted; original photos and anything already saved are not touched.
+    func requestDeleteListing(_ name: String) {
+        let ids = photos.filter { $0.listing == name }.map(\.id)
+        let alert = NSAlert()
+        alert.messageText = "Delete the project “\(name)”?"
+        alert.informativeText = ids.isEmpty
+            ? "The project has no photos."
+            : "Its \(ids.count) photo\(ids.count == 1 ? " is" : "s are") removed from the app and the edited versions are deleted. Your original photos and the photos you already saved are not touched."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Delete Project")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if currentListing == name { currentListing = nil }
+        remove(ids)
+        listings.removeAll { $0 == name }
+    }
+
     func moveToListing(_ ids: [PhotoItem.ID], listing: String) {
         for i in photos.indices where ids.contains(photos[i].id) { photos[i].listing = listing }
+    }
+
+    var sortRecentFirst: Bool {
+        get { settings.sortRecentFirst ?? false }
+        set { settings.sortRecentFirst = newValue }
+    }
+
+    /// Name order, or most recently edited first. Photos edited in one batch
+    /// share a time, so they stay together; never-edited photos go last.
+    private func sorted(_ items: [PhotoItem]) -> [PhotoItem] {
+        items.sorted { a, b in
+            if sortRecentFirst {
+                let ta = a.lastEditRequested ?? .distantPast, tb = b.lastEditRequested ?? .distantPast
+                if ta != tb { return ta > tb }
+            }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
     }
 
     /// Sidebar sections. A single unnamed section until the first listing
@@ -357,14 +477,14 @@ final class AppStore: ObservableObject {
     /// (nil) shows every listing as its own section.
     var listingSections: [(name: String, items: [PhotoItem])] {
         if let current = currentListing {
-            return [(current, photos.filter { $0.listing == current })]
+            return [(current, sorted(photos.filter { $0.listing == current }))]
         }
         let hasListings = !listings.isEmpty || photos.contains { !$0.listing.isEmpty }
-        guard hasListings else { return [("", photos)] }
+        guard hasListings else { return [("", sorted(photos))] }
         var names = listings
         for p in photos where !p.listing.isEmpty && !names.contains(p.listing) { names.append(p.listing) }
-        var out: [(String, [PhotoItem])] = names.map { n in (n, photos.filter { $0.listing == n }) }
-        let unsorted = photos.filter { $0.listing.isEmpty }
+        var out: [(String, [PhotoItem])] = names.map { n in (n, sorted(photos.filter { $0.listing == n })) }
+        let unsorted = sorted(photos.filter { $0.listing.isEmpty })
         if !unsorted.isEmpty { out.append(("Unsorted", unsorted)) }
         return out
     }
@@ -381,17 +501,10 @@ final class AppStore: ObservableObject {
 
     var approvedIDs: [PhotoItem.ID] { visiblePhotos.filter { $0.approved && $0.chosenResult != nil }.map(\.id) }
 
-    /// Highlighted photos in view, or every photo in view when none are highlighted.
-    var exportIDs: [PhotoItem.ID] {
-        let visible = visiblePhotos.map(\.id)
-        let picked = visible.filter { selection.contains($0) }
-        return picked.isEmpty ? visible : picked
-    }
 
-    /// The newest version is always selected when it arrives; the user picks
-    /// another (or none) from the version strip. Called after every result append.
-    private func applyAutoSelection(at j: Int) {
-        photos[j].selectNewest()
+    /// Called after every result append. See `PhotoItem.versionsAdded`.
+    private func applyAutoSelection(at j: Int, added: Int) {
+        photos[j].versionsAdded(count: added)
     }
 
     /// Moves the single selection up (-1) or down (+1) through the photos the
@@ -423,6 +536,7 @@ final class AppStore: ObservableObject {
         defaults.removeObject(forKey: "pendingImportListing")
         guard let dir else { return }
         if let listing, !listing.isEmpty { addListing(listing) }
+        showingProjects = false
         importURLs([URL(fileURLWithPath: dir)])
     }
 
@@ -522,6 +636,7 @@ final class AppStore: ObservableObject {
             // The selected version is gone; the newest remaining takes over.
             photos[i].selectNewest()
         } else {
+            if let f = photos[i].firstNew, index < f { photos[i].firstNew = f - 1 }
             if index < photos[i].chosen { photos[i].chosen -= 1 }
             photos[i].chosen = min(photos[i].chosen, photos[i].results.count - 1)
             if index < photos[i].viewing { photos[i].viewing -= 1 }
@@ -562,13 +677,14 @@ final class AppStore: ObservableObject {
         for id in ids { if let i = index(id) { photos[i].status = .queued } }
         isRunning = true
         let limit = max(1, settings.concurrency)
+        let requestedAt = Date()
         runTask = Task {
             await withTaskGroup(of: Void.self) { group in
                 var running = 0
                 for id in ids {
                     if Task.isCancelled { break }
                     if running >= limit { _ = await group.next(); running -= 1 }
-                    group.addTask { await self.process(id) }
+                    group.addTask { await self.process(id, requestedAt: requestedAt) }
                     running += 1
                 }
             }
@@ -581,7 +697,7 @@ final class AppStore: ObservableObject {
         runTask?.cancel()
     }
 
-    private func process(_ id: PhotoItem.ID) async {
+    private func process(_ id: PhotoItem.ID, requestedAt: Date) async {
         guard !Task.isCancelled, let i = index(id) else { return }
         photos[i].status = .working
         let p = photos[i]
@@ -640,11 +756,11 @@ final class AppStore: ObservableObject {
             let perImage = (actual ?? est.dollars) / Double(max(result.1.count, 1))
             let versions = zip(result.1, result.2).map {
                 EditVersion(url: $0, edits: summary, altered: altered, cost: perImage,
-                            structureScore: $1, staged: staged)
+                            structureScore: $1, staged: staged, requestedAt: requestedAt)
             }
             photos[j].results.append(contentsOf: versions)
             photos[j].status = .done
-            applyAutoSelection(at: j)
+            applyAutoSelection(at: j, added: versions.count)
         } catch is CancellationError {
             if let j = index(id) { photos[j].status = .idle }
         } catch let e as URLError where e.code == .cancelled {
@@ -660,6 +776,7 @@ final class AppStore: ObservableObject {
         let jobs: [(PhotoItem.ID, URL)] = ids.compactMap { id in index(id).map { (id, photos[$0].url) } }
         guard !jobs.isEmpty else { return }
         for (id, _) in jobs { if let i = index(id) { photos[i].status = .queued } }
+        let requestedAt = Date()
         let workDir = self.workDir
         Task {
             // A couple at a time: each job renders the photo at full resolution,
@@ -688,9 +805,10 @@ final class AppStore: ObservableObject {
                     if let j = self.index(id) {
                         switch result {
                         case .success(let out):
-                            self.photos[j].results.append(EditVersion(url: out, edits: ["local auto-enhance"], altered: false, cost: 0))
+                            self.photos[j].results.append(EditVersion(url: out, edits: ["local auto-enhance"], altered: false,
+                                                                      cost: 0, requestedAt: requestedAt))
                             self.photos[j].status = .done
-                            self.applyAutoSelection(at: j)
+                            self.applyAutoSelection(at: j, added: 1)
                         case .failure(let e):
                             self.photos[j].status = .failed(e.localizedDescription)
                         }
@@ -751,6 +869,17 @@ final class AppStore: ObservableObject {
         }
     }
 
+    /// "name.jpg", or "name (2).jpg" and so on if that file already exists.
+    nonisolated static func unusedName(_ base: String, ext: String = "jpg", in dir: URL) -> String {
+        var name = "\(base).\(ext)"
+        var n = 2
+        while FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path) {
+            name = "\(base) (\(n)).\(ext)"
+            n += 1
+        }
+        return name
+    }
+
     /// Writes chosen versions plus edit-log.csv into `folder`. Photos spanning
     /// several listings land in one subfolder per listing. Returns names that failed.
     func exportTo(_ folder: URL, ids: [PhotoItem.ID]) async -> [String] {
@@ -782,7 +911,10 @@ final class AppStore: ObservableObject {
                 for (n, job) in jobs.enumerated() {
                     let v = job.version
                     let suffix = (v.altered && addSuffix) ? "-virtually-enhanced" : ""
-                    let name = String(format: "%02d-%@%@.jpg", n + 1, job.base, suffix)
+                    // Never overwrite: a second save into the same folder, or
+                    // moving one save's files next to another's, would make
+                    // Finder replace (and trash) the earlier photos.
+                    let name = Self.unusedName(String(format: "%02d-%@%@", n + 1, job.base, suffix), in: dir)
                     do {
                         try ImageTools.export(v.url, to: dir.appendingPathComponent(name), longEdge: longEdge)
                         let edits = v.edits.joined(separator: "; ").replacingOccurrences(of: "\"", with: "'")
@@ -792,7 +924,8 @@ final class AppStore: ObservableObject {
                         failures.append(job.base)
                     }
                 }
-                try? csv.write(to: dir.appendingPathComponent("edit-log.csv"), atomically: true, encoding: .utf8)
+                let log = Self.unusedName("edit-log", ext: "csv", in: dir)
+                try? csv.write(to: dir.appendingPathComponent(log), atomically: true, encoding: .utf8)
             }
             return failures
         }.value

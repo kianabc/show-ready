@@ -8,6 +8,26 @@ struct ContentView: View {
     @State private var showInspector = true
 
     var body: some View {
+        Group {
+            if store.showingProjects {
+                ProjectsHomeView()
+            } else {
+                projectView
+            }
+        }
+        .task {
+            if DemoRunner.isEnabled {
+                await DemoRunner.run(store)
+            } else {
+                store.importFromEnvironment()
+            }
+        }
+        .alert("Showready", isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } })) {
+            Button("OK") { store.alert = nil }
+        } message: { Text(store.alert ?? "") }
+    }
+
+    private var projectView: some View {
         NavigationSplitView {
             LibraryView()
                 .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 420)
@@ -41,13 +61,6 @@ struct ContentView: View {
             }
         }
         .toolbar { toolbar }
-        .task {
-            if DemoRunner.isEnabled {
-                await DemoRunner.run(store)
-            } else {
-                store.importFromEnvironment()
-            }
-        }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
@@ -56,9 +69,6 @@ struct ContentView: View {
             }
             return true
         }
-        .alert("Showready", isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } })) {
-            Button("OK") { store.alert = nil }
-        } message: { Text(store.alert ?? "") }
         .confirmationDialog("Run this batch?",
                             isPresented: Binding(get: { store.pendingBatch != nil }, set: { if !$0 { store.pendingBatch = nil } })) {
             if let b = store.pendingBatch {
@@ -83,11 +93,6 @@ struct ContentView: View {
             .disabled(store.approvedIDs.isEmpty)
             .help(store.approvedIDs.isEmpty ? "Pick a version above the photo first"
                                             : "Choose a folder and save all \(store.approvedIDs.count) selected photos")
-            Button { store.export(store.exportIDs) } label: {
-                Label("Export…", systemImage: "square.and.arrow.up")
-            }
-            .help("Choose a folder and export the highlighted photos (or all photos)")
-            .disabled(store.visiblePhotos.allSatisfy { $0.chosenResult == nil })
             Button { showInspector.toggle() } label: { Label("Edits", systemImage: "sidebar.right") }
         }
     }
@@ -124,8 +129,6 @@ struct LogoView: View {
 
 struct LibraryView: View {
     @EnvironmentObject var store: AppStore
-    @State private var showNewListing = false
-    @State private var newListingName = ""
 
     var body: some View {
         List(selection: $store.selection) {
@@ -155,31 +158,37 @@ struct LibraryView: View {
                 .padding(8).background(.bar)
             }
         }
-        .alert("New Listing", isPresented: $showNewListing) {
-            TextField("Address or name", text: $newListingName)
-            Button("Create") { store.addListing(newListingName); newListingName = "" }
-            Button("Cancel", role: .cancel) { newListingName = "" }
-        } message: {
-            Text("Photos you import go into the selected listing.")
-        }
     }
 
     private var listingBar: some View {
-        HStack {
-            Menu {
-                Button("All photos") { store.currentListing = nil }
-                if !store.listings.isEmpty { Divider() }
-                ForEach(store.listings, id: \.self) { l in
-                    Button(l) { store.currentListing = l }
-                }
-                Divider()
-                Button("New Listing…") { showNewListing = true }
-            } label: {
-                Label(store.currentListing ?? "All photos", systemImage: "folder")
-                    .lineLimit(1)
+        HStack(spacing: 6) {
+            Button { store.showingProjects = true } label: {
+                Label("Projects", systemImage: "chevron.left")
             }
-            .help("Shows this listing's photos; new imports go into it")
+            .buttonStyle(.borderless)
+            .help("Back to all projects")
+            Divider().frame(height: 14)
+            Text(store.currentListing.map { $0.isEmpty ? "Unsorted" : $0 } ?? "All photos")
+                .font(.headline).lineLimit(1)
             Spacer()
+            Menu {
+                Picker("Sort", selection: Binding(get: { store.sortRecentFirst },
+                                                  set: { store.sortRecentFirst = $0 })) {
+                    Text("Name").tag(false)
+                    Text("Recently edited").tag(true)
+                }
+                .pickerStyle(.inline)
+            } label: { Image(systemName: "arrow.up.arrow.down") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Sort photos by name or by when you last clicked Edit")
+            if let current = store.currentListing, !current.isEmpty {
+                Menu {
+                    Button("Delete Project…", role: .destructive) {
+                        DispatchQueue.main.async { store.requestDeleteListing(current) }
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }
         }
         .padding(8).background(.bar)
     }
@@ -193,6 +202,12 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(p.name).lineLimit(1)
+                        if p.hasNewVersions {
+                            Text("NEW").font(.caption2.bold()).foregroundStyle(.white)
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Color.blue, in: Capsule())
+                                .help("Has a version you haven't looked at yet")
+                        }
                         if let sel = p.selectedIndex {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(.green).font(.caption)
@@ -209,6 +224,9 @@ struct LibraryView: View {
                         if let c = p.lastCost { Text(c.dollarString) }
                     }
                     .font(.caption).foregroundStyle(.secondary)
+                    if let t = p.lastEditRequested {
+                        Text("Edited \(editTime(t))").font(.caption).foregroundStyle(.secondary)
+                    }
                     if p.needsSelection {
                         Text("No version selected").font(.caption).foregroundStyle(.orange)
                     }
@@ -219,7 +237,7 @@ struct LibraryView: View {
             .tag(p.id)
             .contextMenu {
                 if !store.listings.isEmpty {
-                    Menu("Move to listing") {
+                    Menu("Move to project") {
                         ForEach(store.listings, id: \.self) { l in
                             Button(l) { store.moveToListing(targets(p), listing: l) }
                         }
@@ -236,9 +254,112 @@ struct LibraryView: View {
         .onDelete { idx in store.remove(idx.map { items[$0].id }) }
     }
 
+    /// "4:12 PM" today, "Dec 6, 4:12 PM" otherwise.
+    private func editTime(_ d: Date) -> String {
+        Calendar.current.isDateInToday(d)
+            ? d.formatted(date: .omitted, time: .shortened)
+            : d.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    }
+
     /// The whole selection when the clicked photo is part of it, else just that photo.
     private func targets(_ p: PhotoItem) -> [PhotoItem.ID] {
         store.selection.contains(p.id) ? Array(store.selection) : [p.id]
+    }
+}
+/// The screen the app opens to: every project as a card. Clicking one goes
+/// inside it; right-click deletes it.
+struct ProjectsHomeView: View {
+    @EnvironmentObject var store: AppStore
+    @State private var showNewProject = false
+    @State private var newName = ""
+    @State private var hovered: String?
+
+    private let columns = [GridItem(.adaptive(minimum: 230, maximum: 300), spacing: 20)]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                LogoView(size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Rocco Show Ready").font(.title2.weight(.semibold))
+                    Text("Projects").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { showNewProject = true } label: {
+                    Label("New Project", systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+            }
+            .padding(.horizontal, 28).padding(.vertical, 18)
+            Divider()
+            let projects = store.projects
+            if projects.isEmpty {
+                VStack(spacing: 14) {
+                    LogoView(size: 160)
+                    Text("No projects yet").font(.title2)
+                    Text("Make a project for each listing, then import its photos.")
+                        .foregroundStyle(.secondary)
+                    Button("New Project…") { showNewProject = true }.controlSize(.large)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 24) {
+                        ForEach(projects) { card($0) }
+                    }
+                    .padding(28)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .alert("New Project", isPresented: $showNewProject) {
+            TextField("Address or name", text: $newName)
+            Button("Create") { store.createProject(newName); newName = "" }
+            Button("Cancel", role: .cancel) { newName = "" }
+        } message: {
+            Text("Usually the listing address. Photos you import go into it.")
+        }
+    }
+
+    private func card(_ p: AppStore.ProjectSummary) -> some View {
+        Button { store.openProject(p.name) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                ZStack {
+                    Color.secondary.opacity(0.12)
+                    if let cover = p.cover {
+                        Image(nsImage: cover).resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        Image(systemName: "photo.on.rectangle").font(.largeTitle).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(height: 160)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(hovered == p.id ? Color.accentColor : .clear, lineWidth: 3))
+                Text(p.title).font(.headline).lineLimit(1)
+                Text(detail(p)).font(.caption).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 ? p.id : (hovered == p.id ? nil : hovered) }
+        .contextMenu {
+            Button("Open") { store.openProject(p.name) }
+            if !p.name.isEmpty {
+                Divider()
+                Button("Delete Project…", role: .destructive) {
+                    DispatchQueue.main.async { store.requestDeleteListing(p.name) }
+                }
+            }
+        }
+    }
+
+    private func detail(_ p: AppStore.ProjectSummary) -> String {
+        var parts = ["\(p.photoCount) photo\(p.photoCount == 1 ? "" : "s")"]
+        if p.editedCount > 0 { parts.append("\(p.selectedCount) of \(p.editedCount) edited selected") }
+        return parts.joined(separator: " · ")
     }
 }
 #endif

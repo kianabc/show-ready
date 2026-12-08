@@ -6,7 +6,10 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 ## [0.9.0] — 2026-12-07
 
 ### Added
-- Pick the version to save from thumbnails above the photo. The newest version is selected automatically; click it again to unselect.
+- A Projects home screen the app opens to. Click a project to go in; "‹ Projects" goes back. Right-click a project to delete it.
+- Pick the version to save from thumbnails above the photo. Click it again to unselect. A photo's first version is selected for you; re-editing never changes your pick.
+- New versions get a NEW badge until you've looked at them, and each photo shows when you last clicked Edit.
+- Sort the photo list by name or by recently edited, so a batch you just re-edited stays together.
 - Photos with no version selected are faded in the list, so it's clear they won't be saved.
 - Tell staging what you want ("a workout room with a treadmill"). The box appears when staging is on.
 - Staging for exterior photos: adds outdoor furniture like a BBQ or a table and chairs, without building anything.
@@ -15,6 +18,8 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 - "Fire in fireplace" could put flames in an oven when the room had no fireplace. Fire now goes only in a real fireplace, and edits for things not in the photo (a TV, a fireplace) are skipped.
 - Saving now saves only the listing you're viewing, not every listing's selected photos. Photos from several listings (in All photos) still get one subfolder each, and the save dialog says so.
 - After saving, Finder opens the folder you chose instead of the folder above it.
+- Saving never overwrites a photo already in the folder; a second save gets "(2)" names. The Export button is gone: Save Selected saves only the versions you picked.
+- The staging and extra instructions boxes now have their title on top and a normal box to type in.
 
 ## [0.8.0] — 2026-12-07
 

@@ -79,6 +79,8 @@ struct CompareView: View {
         .onDisappear {
             if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
             keyMonitor = nil
+            // Leaving the photo counts as having seen its new versions.
+            if photo.firstNew != nil { photo.firstNew = nil }
         }
     }
 
@@ -291,6 +293,14 @@ struct VersionStrip: View {
                     .strokeBorder(selected ? Color.green : (onScreen ? Color.accentColor : Color.secondary.opacity(0.3)),
                                   lineWidth: selected || onScreen ? 3 : 1)
             )
+            .overlay(alignment: .topLeading) {
+                if photo.isNew(i) {
+                    Text("NEW").font(.caption2.bold()).foregroundStyle(.white)
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Color.blue, in: Capsule())
+                        .padding(4)
+                }
+            }
             .overlay(alignment: .bottomLeading) {
                 Text("v\(i + 1)\(v.structureSuspect ? " ⚠" : "")")
                     .font(.caption2.bold()).foregroundStyle(.white)
@@ -300,8 +310,9 @@ struct VersionStrip: View {
             }
         }
         .buttonStyle(.plain)
-        .help(selected ? "Selected for saving. Click to unselect."
-                       : "Click to select this version for saving")
+        .help((selected ? "Selected for saving. Click to unselect."
+                        : "Click to select this version for saving")
+              + (v.requestedAt.map { "\nEdited \($0.formatted(date: .abbreviated, time: .shortened))" } ?? ""))
     }
 }
 #endif

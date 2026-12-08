@@ -22,6 +22,7 @@ enum DemoRunner {
 
         let folder = URL(fileURLWithPath: dir)
         let expected = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") }.count
+        store.showingProjects = false
         store.importURLs([folder])
         await waitUntil(60) { store.photos.count >= expected }
         note("Imported \(store.photos.count) of \(expected) photos")

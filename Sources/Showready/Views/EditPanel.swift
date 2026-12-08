@@ -104,6 +104,28 @@ struct EditPanel: View {
     }
 }
 
+/// A title on top and a full-width, left-aligned box to type in. A plain
+/// TextField in a grouped Form puts its label beside it and right-aligns
+/// the text, which read badly for sentences.
+struct LabeledBox: View {
+    var title: String?
+    var placeholder: String
+    @Binding var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let title { Text(title) }
+            TextField("", text: $text, prompt: Text(placeholder), axis: .vertical)
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.leading)
+                .lineLimit(3...6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct OptionsForm: View {
     @Binding var o: EditOptions
 
@@ -119,10 +141,10 @@ struct OptionsForm: View {
               ? "Furnishes an empty or sparse room with realistic furniture. The room itself is not changed. Staged photos need a \"virtually staged\" MLS disclosure."
               : "Adds outdoor furniture to an existing patio, deck or yard. Nothing is built and the house is not changed. Staged photos need a \"virtually staged\" MLS disclosure.")
         if o.stagingStyle != .none {
-            TextField(interior ? "What to stage (optional), e.g. a workout room with a treadmill and an exercise bike"
-                               : "What to add (optional), e.g. a BBQ and an outdoor table and chairs",
-                      text: $o.stagingRequest, axis: .vertical)
-                .lineLimit(2...4)
+            LabeledBox(title: interior ? "What to stage (optional)" : "What to add (optional)",
+                       placeholder: interior ? "e.g. a workout room with a treadmill and an exercise bike"
+                                             : "e.g. a BBQ and an outdoor table and chairs",
+                       text: $o.stagingRequest)
         }
     }
 
@@ -167,8 +189,8 @@ struct OptionsForm: View {
             }
         }
         Section("Extra instructions") {
-            TextField("e.g. remove the ladder by the garage", text: $o.customInstructions, axis: .vertical)
-                .lineLimit(2...5)
+            LabeledBox(title: nil, placeholder: "e.g. remove the ladder by the garage",
+                       text: $o.customInstructions)
         }
     }
 }
