@@ -173,6 +173,12 @@ struct LibraryView: View {
                         .toggleStyle(.checkbox)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .help("On: files are numbered in list order and named by their title. Off: files keep their original names.")
+                        Toggle(isOn: $store.settings.addDisclosureToFilename) {
+                            Text("Add \"-virtually-enhanced\" to AI-edited files").font(.callout)
+                        }
+                        .toggleStyle(.checkbox)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help("Marks photos the AI changed, for MLS disclosure.")
                         Button { store.saveApproved() } label: {
                             Label("Save \(n) Photo\(n == 1 ? "" : "s")", systemImage: "square.and.arrow.down")
                                 .font(.headline)

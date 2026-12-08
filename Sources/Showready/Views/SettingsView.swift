@@ -169,23 +169,8 @@ struct OutputSettings: View {
                 Text("Enhance with AI also writes the photo's title and description. Never replaces what you typed. Costs a fraction of a cent per photo.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Processing") {
-                Stepper("Photos at once: \(store.settings.concurrency)", value: $store.settings.concurrency, in: 1...6)
-                Toggle("Level the horizon on this Mac before upload", isOn: $store.settings.levelHorizonLocally)
-                LabeledContent("Ask before batches over") {
-                    TextField("", value: $store.settings.confirmAbove, format: .currency(code: "USD")).frame(width: 90)
-                }
-            }
-            Section("Export") {
-                Picker("Exported size (long edge)", selection: $store.settings.exportLongEdge) {
-                    Text("Keep model size").tag(0)
-                    Text("1600 px").tag(1600)
-                    Text("2048 px (most MLSs)").tag(2048)
-                    Text("3000 px").tag(3000)
-                    Text("4096 px").tag(4096)
-                }
-                Toggle("Add \"-virtually-enhanced\" to file names of altered photos", isOn: $store.settings.addDisclosureToFilename)
-                Text("Exports are JPEGs with location and camera metadata removed. An edit-log.csv lists every edit for MLS disclosure.")
+            Section {
+                Text("Saved photos are 2048 px JPEGs, the size MLSs accept, with location and camera details removed. An edit-log.csv lists every edit for MLS disclosure.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

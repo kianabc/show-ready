@@ -813,19 +813,16 @@ final class AppStore: ObservableObject {
     func requestRun(_ ids: [PhotoItem.ID]) {
         guard !ids.isEmpty else { return }
         guard !apiKey.isEmpty else { showSetup = true; return }
-        let est = estimate(ids: ids)
-        if est > settings.confirmAbove {
-            pendingBatch = (ids, est)
-        } else {
-            run(ids)
-        }
+        // The Enhance button already shows the price, so no extra confirmation.
+        run(ids)
     }
 
     func run(_ ids: [PhotoItem.ID]) {
         pendingBatch = nil
         for id in ids { if let i = index(id) { photos[i].status = .queued } }
         isRunning = true
-        let limit = max(1, settings.concurrency)
+        // Fixed: more at once hits OpenAI's rate limits on new accounts.
+        let limit = 3
         let requestedAt = Date()
         runTask = Task {
             await withTaskGroup(of: Void.self) { group in
@@ -859,7 +856,7 @@ final class AppStore: ObservableObject {
         let prompt = markedOnly ? PromptBuilder.markedAreaPrompt(for: p.options)
                                 : PromptBuilder.prompt(for: p.options, hasMask: hasMask)
         let est = estimate(for: p)
-        let level = settings.levelHorizonLocally
+        let level = false  // the AI straightens; local leveling is retired
         let n = settings.variations
         let client = OpenAIImageClient(apiKey: apiKey)
         let strokes = p.maskStrokes
@@ -956,7 +953,7 @@ final class AppStore: ObservableObject {
 
     /// Free local enhancement, no API call.
     func quickEnhance(_ ids: [PhotoItem.ID]) {
-        let level = settings.levelHorizonLocally
+        let level = false  // the AI straightens; local leveling is retired
         let jobs: [(PhotoItem.ID, URL)] = ids.compactMap { id in index(id).map { (id, photos[$0].url) } }
         guard !jobs.isEmpty else { return }
         for (id, _) in jobs { if let i = index(id) { photos[i].status = .queued } }
@@ -1124,7 +1121,7 @@ final class AppStore: ObservableObject {
         let rank = Dictionary(uniqueKeysWithValues: shown.enumerated().map { ($1, $0) })
         let ready = photos.filter { ids.contains($0.id) && $0.chosenVersion != nil }
             .sorted { (rank[$0.id] ?? Int.max) < (rank[$1.id] ?? Int.max) }
-        let longEdge = settings.exportLongEdge > 0 ? settings.exportLongEdge : nil
+        let longEdge: Int? = 2048  // accepted by MLSs, keeps files small
         let addSuffix = settings.addDisclosureToFilename
         let jobs = ready.map {
             Job(base: Self.fileTitle($0), original: $0.url.lastPathComponent, version: $0.chosenVersion!,
