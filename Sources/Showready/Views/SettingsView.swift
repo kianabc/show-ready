@@ -161,15 +161,6 @@ struct OutputSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Name and describe photos with every AI enhance", isOn: Binding(
-                    get: { store.autoDescribe }, set: { store.autoDescribe = $0 }))
-            } header: {
-                Text("Titles and descriptions")
-            } footer: {
-                Text("Enhance with AI also writes the photo's title and description. Never replaces what you typed. Costs a fraction of a cent per photo.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
                 Text("Saved photos are 2048 px JPEGs, the size MLSs accept, with location and camera details removed. An edit-log.csv lists every edit for MLS disclosure.")
                     .font(.caption).foregroundStyle(.secondary)
             }

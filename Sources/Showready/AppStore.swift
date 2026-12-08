@@ -585,7 +585,8 @@ final class AppStore: ObservableObject {
         set { settings.numberedNames = newValue }
     }
     var autoDescribe: Bool {
-        get { settings.autoDescribe ?? true }
+        // Always on: titles you typed are never replaced (see autoDescribeIfNeeded).
+        get { true }
         set { settings.autoDescribe = newValue }
     }
 

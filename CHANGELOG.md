@@ -9,6 +9,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 - Drag photos up and down to set their order ("My order" in the sort menu). Saving keeps that order and names files "01 - Kitchen.jpg", "02 - Living Room.jpg" and so on.
 - Title and description for every photo, above the photo. Every Enhance with AI fills them in, never replacing what you typed. They go into the saved file names and edit-log.csv.
 - The photo list shows the selected AI version as the thumbnail, and a small stack badge with the count on photos that have more than one version to choose from.
+- Titles and descriptions are always written on Enhance with AI (titles you typed are kept); the setting is gone.
 - Simpler Settings: removed Photos at once, local horizon leveling, the batch-cost confirmation and the export size picker. Photos save at 2048 px. The "-virtually-enhanced" option moved next to Save.
 - Setup screen: the two steps are separate cards, and Done (or Skip for Now) is centered at the bottom.
 - Setup: the API key saves (and is checked) on its own a second after you paste it. No Paste or Save buttons; step 1 says "Get API Key".
