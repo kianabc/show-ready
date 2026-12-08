@@ -41,20 +41,38 @@ struct EditPanel: View {
                 ForEach(PhotoKind.allCases) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
+            let kind = p.options.kind.label.lowercased()
             if store.selection.count > 1 {
-                Button("Copy these edits to all \(store.selection.count) selected \(p.options.kind.label.lowercased())s") {
+                Button {
                     store.applyOptionsToSelection(from: p.id)
+                } label: {
+                    Label("Copy to \(store.selection.count) selected \(kind)s", systemImage: "square.on.square")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.bordered)
+                .help("Gives the other selected \(kind) photos these same edits.")
             }
-            Button("Apply these edits to every \(p.options.kind.label.lowercased()) photo") {
-                store.applyOptionsToAll(from: p.id)
+            HStack(spacing: 8) {
+                Button {
+                    store.applyOptionsToAll(from: p.id)
+                } label: {
+                    Label("Apply to all \(kind)s", systemImage: "square.stack.3d.up")
+                        .frame(maxWidth: .infinity)
+                }
+                .help("Gives every \(kind) photo in this project these same edits.")
+                Button {
+                    store.saveDefaultOptions(from: p.id)
+                    defaultsSaved = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { defaultsSaved = false }
+                } label: {
+                    Label(defaultsSaved ? "Saved" : "Save as default",
+                          systemImage: defaultsSaved ? "checkmark" : "bookmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .help("New \(kind) photos you import will start with these settings, in this and future sessions.")
             }
-            Button(defaultsSaved ? "Saved ✓" : "Save as my default for \(p.options.kind.label.lowercased())s") {
-                store.saveDefaultOptions(from: p.id)
-                defaultsSaved = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { defaultsSaved = false }
-            }
-            .help("New \(p.options.kind.label.lowercased()) photos you import will start with these settings, in this and future sessions.")
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
         }
     }
 
