@@ -8,7 +8,7 @@ public enum ImageQuality: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var label: String {
         switch self {
-        case .low: return "Low (draft)"
+        case .low: return "Low"
         case .medium: return "Medium"
         case .high: return "High"
         case .xhigh: return "Extra high"
@@ -61,6 +61,12 @@ public enum ModelCatalog {
     /// Model IDs OpenAI has shut down. Saved model lists and settings that
     /// still name one are cleaned up at launch; the API answers
     /// "model does not exist" for them. Confirmed against /v1/models on 2026-12-07.
+    /// Models to try, in order, starting with `id`. The app picks the model
+    /// itself; when OpenAI retires one, the next in this list takes over.
+    public static func fallbackOrder(startingAt id: String) -> [String] {
+        [id] + defaults.map(\.id).filter { $0 != id }
+    }
+
     public static let retiredIDs: Set<String> = ["gpt-image-1.5", "gpt-image-1-mini", "gpt-image-1"]
 
     /// Drops retired models from a saved list. Falls back to the defaults

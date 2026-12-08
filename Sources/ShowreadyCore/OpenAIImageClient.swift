@@ -42,7 +42,7 @@ public enum OpenAIError: LocalizedError, Sendable {
             case 429: return "OpenAI is busy or limiting requests. Wait a minute and try again. (\(message))"
             case 400 where message.lowercased().contains("does not exist")
                         && message.lowercased().contains("model"):
-                return "OpenAI no longer offers this model. Pick another in Settings → AI model. (\(message))"
+                return "OpenAI no longer offers the image models this version knows about. Update Show Ready (Settings → Updates). (\(message))"
             default: return "OpenAI error \(status): \(message)"
             }
         case .badResponse(let s): return "Unexpected response from OpenAI: \(s)"
@@ -60,6 +60,14 @@ public enum OpenAIError: LocalizedError, Sendable {
 }
 
 extension OpenAIError {
+    /// OpenAI no longer offers (or never offered) the model asked for.
+    public var isModelGone: Bool {
+        guard case .http(let status, let message) = self, status == 400 || status == 404 else { return false }
+        let m = message.lowercased()
+        return m.contains("model") && (m.contains("does not exist") || m.contains("not found")
+            || m.contains("invalid model") || m.contains("unknown model") || m.contains("not supported"))
+    }
+
     /// The account has no money left (or hit its spending limit).
     public var isOutOfCredit: Bool {
         guard case .http(let status, let message) = self else { return false }

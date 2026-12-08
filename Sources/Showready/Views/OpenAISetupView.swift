@@ -21,7 +21,7 @@ struct OpenAISetupView: View {
                 LogoView(size: 44)
                 Text("Connect to OpenAI").font(.title2.weight(.semibold))
             }
-            Text("Show Ready is free. AI edits use credit on your own OpenAI account: you pay only for what you use, about 15¢ a photo. No subscription.")
+            Text("Show Ready is free. AI edits use credit on your own OpenAI account: you pay only for what you use, about 3¢ a photo. No subscription.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 

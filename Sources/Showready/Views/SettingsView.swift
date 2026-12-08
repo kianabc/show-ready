@@ -6,8 +6,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             APIKeySettings().tabItem { Label("API Key", systemImage: "key") }
-            ModelPriceSettings().tabItem { Label("Models & Prices", systemImage: "dollarsign.circle") }
-            OutputSettings().tabItem { Label("Output", systemImage: "square.and.arrow.up") }
+            OutputSettings().tabItem { Label("Quality & Output", systemImage: "slider.horizontal.3") }
             SpendSettings().tabItem { Label("Spending", systemImage: "chart.bar") }
             UpdateSettings().tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
         }
@@ -125,83 +124,39 @@ struct APIKeySettings: View {
     }
 }
 
-struct ModelPriceSettings: View {
-    @EnvironmentObject var store: AppStore
-    @State private var newID = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Prices are USD per 1 million tokens. OpenAI changes them, so check openai.com/api/pricing and edit here.")
-                .font(.caption).foregroundStyle(.secondary)
-            Table(store.models) {
-                TableColumn("Model ID") { (m: ImageModel) in Text(m.id).textSelection(.enabled) }
-                    .width(min: 160, ideal: 190)
-                TableColumn("Text in") { (m: ImageModel) in priceField(price(m.id, \.textInputPerM)) }
-                TableColumn("Image in") { (m: ImageModel) in priceField(price(m.id, \.imageInputPerM)) }
-                TableColumn("Image out") { (m: ImageModel) in priceField(price(m.id, \.imageOutputPerM)) }
-                TableColumn("Sizes") { (m: ImageModel) in Text(m.sizeMode == .custom ? "Up to 3840" : "1536 max") }
-            }
-            HStack {
-                TextField("Add model ID (e.g. a new gpt-image release)", text: $newID)
-                Button("Add") {
-                    let id = newID.trimmingCharacters(in: .whitespaces)
-                    guard !id.isEmpty, !store.models.contains(where: { $0.id == id }) else { return }
-                    store.models.append(ImageModel(id: id, displayName: id, textInputPerM: 5, imageInputPerM: 8,
-                                                   imageOutputPerM: 30, sizeMode: .custom,
-                                                   qualities: [.low, .medium, .high]))
-                    newID = ""
-                }
-                Spacer()
-                Button("Reset to defaults") { store.models = ModelCatalog.defaults }
-                Button("Reset cost learning") { store.calibration = Calibration() }
-                    .help("Estimates learn from your real usage. Reset if prices changed.")
-            }
-        }
-        .padding()
-    }
-
-    private func price(_ id: String, _ kp: WritableKeyPath<ImageModel, Double>) -> Binding<Double> {
-        Binding(
-            get: { store.models.first { $0.id == id }?[keyPath: kp] ?? 0 },
-            set: { v in if let i = store.models.firstIndex(where: { $0.id == id }) { store.models[i][keyPath: kp] = v } })
-    }
-
-    private func priceField(_ v: Binding<Double>) -> some View {
-        TextField("", value: v, format: .currency(code: "USD")).multilineTextAlignment(.trailing)
-    }
-}
-
 struct OutputSettings: View {
     @EnvironmentObject var store: AppStore
 
+    static func blurb(_ q: ImageQuality) -> String {
+        switch q {
+        case .low: return "great for most listings"
+        case .medium: return "finer detail"
+        default: return "best detail, slower"
+        }
+    }
+
     var body: some View {
         Form {
-            Section("AI model") {
-                Picker("Model", selection: $store.settings.modelID) {
-                    ForEach(store.models) { Text($0.displayName).tag($0.id) }
-                }
+            Section {
                 Picker("Quality", selection: $store.settings.quality) {
-                    ForEach(store.model.qualities) { Text($0.label).tag($0) }
-                }
-                if store.model.sizeMode == .custom {
-                    Picker("Output size", selection: $store.settings.outputLongEdge) {
-                        Text("1536 px (fast)").tag(1536)
-                        Text("2048 px (MLS)").tag(2048)
-                        Text("2560 px").tag(2560)
-                        Text("3840 px (4K, experimental)").tag(3840)
+                    ForEach(store.qualityChoices) { q in
+                        Text(q.label).tag(q)
                     }
-                } else {
-                    Text("This model outputs at most 1536×1024. Photos that aren't 3:2 are center-cropped to fit.")
-                        .font(.caption).foregroundStyle(.orange)
+                }
+                .pickerStyle(.segmented)
+                ForEach(store.qualityChoices) { q in
+                    LabeledContent {
+                        Text("about \(store.typicalCost(q).dollarString) a photo").foregroundStyle(.secondary)
+                    } label: {
+                        Text("\(q.label): \(Self.blurb(q))")
+                    }
                 }
                 Stepper("Versions per photo: \(store.settings.variations)", value: $store.settings.variations, in: 1...4)
-                if !store.model.notes.isEmpty {
-                    Text(store.model.notes).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .onChange(of: store.settings.modelID) {
-                // Keep the quality picker valid when a model offers fewer levels.
-                store.settings.quality = store.effectiveQuality
+            } header: {
+                Text("AI quality")
+            } footer: {
+                Text("Show Ready picks the best available OpenAI model for you and switches automatically if one is retired.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Processing") {
                 Stepper("Photos at once: \(store.settings.concurrency)", value: $store.settings.concurrency, in: 1...6)

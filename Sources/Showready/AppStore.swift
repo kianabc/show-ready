@@ -115,7 +115,7 @@ struct EditVersion: Equatable, Sendable {
 /// Settings that persist between launches.
 struct AppSettings: Codable, Equatable {
     var modelID = "gpt-image-2"
-    var quality: ImageQuality = .medium
+    var quality: ImageQuality = .low
     var outputLongEdge = 2048
     var variations = 1
     var concurrency = 2
@@ -333,6 +333,19 @@ final class AppStore: ObservableObject {
 
     func outputSize(for p: PhotoItem) -> PixelSize {
         OutputSizer.size(for: p.size, longEdge: settings.outputLongEdge, model: model)
+    }
+
+    /// The three quality levels people choose from; the model is automatic.
+    var qualityChoices: [ImageQuality] {
+        [.low, .medium, .high].filter(model.qualities.contains)
+    }
+
+    /// Rough cost of one typical photo (2048 px, 3:2) at a quality level.
+    func typicalCost(_ q: ImageQuality) -> Double {
+        let out = OutputSizer.size(for: PixelSize(width: 3000, height: 2000), longEdge: settings.outputLongEdge, model: model)
+        return CostEstimator.estimate(model: model, quality: q, inputSize: out, outputSize: out,
+                                      prompt: PromptBuilder.prompt(for: EditOptions.defaults(for: .interior)),
+                                      variations: 1, hasMask: false, calibration: calibration).dollars
     }
 
     func estimate(for p: PhotoItem) -> CostEstimate {
@@ -755,30 +768,54 @@ final class AppStore: ObservableObject {
         // against the lower staging threshold — a redrawn room still scores
         // near zero and must be flagged.
         let staged = p.options.stagingStyle != .none
+        let guardColors = ColorGuard.applies(to: p.options)
+        let known = models + ModelCatalog.defaults
+        let candidates: [ImageModel] = ModelCatalog.fallbackOrder(startingAt: model.id)
+            .compactMap { id in known.first { $0.id == id } }
 
         do {
-            let work = Task.detached(priority: .userInitiated) { () -> (EditResult, [URL], [Double?]) in
+            let work = Task.detached(priority: .userInitiated) { () -> (EditResult, [URL], [Double?], String) in
                 // Levelling rotates the photo, which would misplace a painted mask.
                 let upload = try ImageTools.uploadData(sourceURL, size: size, levelHorizon: level && !hasMask, asPNG: hasMask)
                 let crop = ImageTools.fillCrop(source: sourceSize, target: size)
                 let mask = hasMask ? MaskRenderer.png(strokes: strokes, size: size, crop: crop) : nil
-                let req = EditRequest(model: model, prompt: prompt, image: upload,
-                                      imageMime: hasMask ? "image/png" : "image/jpeg", mask: mask,
-                                      size: size, quality: quality, variations: n)
-                let r = try await client.edit(req)
+                // The model is picked automatically. If OpenAI has retired it,
+                // move down the list until one answers.
+                var r: EditResult?
+                var used = model.id
+                for (k, m) in candidates.enumerated() {
+                    let q = m.qualities.contains(quality) ? quality : (m.qualities.first ?? .low)
+                    let req = EditRequest(model: m, prompt: prompt, image: upload,
+                                          imageMime: hasMask ? "image/png" : "image/jpeg", mask: mask,
+                                          size: size, quality: q, variations: n)
+                    do {
+                        r = try await client.edit(req)
+                        used = m.id
+                        break
+                    } catch let e as OpenAIError where e.isModelGone && k < candidates.count - 1 {
+                        continue
+                    }
+                }
+                guard let r else { throw OpenAIError.badResponse("no image model available") }
                 var urls: [URL] = []
                 for data in r.images {
                     let u = workDir.appendingPathComponent("\(UUID().uuidString).jpg")
                     try data.write(to: u)
+                    // Models warm whole rooms on their own; take that back.
+                    if guardColors { ImageTools.removeAddedCast(sourceURL: sourceURL, resultURL: u) }
                     urls.append(u)
                 }
                 let scores: [Double?] = urls.map {
                     ImageTools.structureScore(sourceURL: sourceURL, resultURL: $0, leveled: level && !hasMask)
                 }
-                return (r, urls, scores)
+                return (r, urls, scores, used)
             }
             let result = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
 
+            if result.3 != settings.modelID {
+                // Remember the model that worked so the next photo starts there.
+                settings.modelID = result.3
+            }
             let actual = result.0.usage.map { CostEstimator.actualCost(model: model, usage: $0) }
             if let usage = result.0.usage {
                 calibration.record(model: model.id, quality: quality, usage: usage, outputSize: size,

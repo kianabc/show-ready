@@ -140,6 +140,39 @@ enum ImageTools {
         return f.outputImage?.cropped(to: img.extent) ?? img
     }
 
+    /// Small RGBA8 sample of an image, for measuring color.
+    static func rgbaSample(_ img: CIImage, longEdge: Int = 192) -> [UInt8]? {
+        let small = scaled(img, longEdge: longEdge)
+        let r = small.extent.integral
+        let w = Int(r.width), h = Int(r.height)
+        guard w > 0, h > 0, let cg = context.createCGImage(small, from: r) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return bytes
+    }
+
+    /// Takes back a color cast the AI added (see ColorGuard), rewriting the
+    /// result file in place. Returns the gains applied, or nil if none.
+    @discardableResult
+    static func removeAddedCast(sourceURL: URL, resultURL: URL) -> ColorGuard.Gains? {
+        guard let src = try? loadCI(sourceURL), let res = try? loadCI(resultURL),
+              let a = rgbaSample(src).flatMap(ColorGuard.balance(rgba:)),
+              let b = rgbaSample(res).flatMap(ColorGuard.balance(rgba:)) else { return nil }
+        let g = ColorGuard.gains(original: a, edited: b)
+        guard !g.isNoOp else { return nil }
+        let f = CIFilter.colorMatrix()
+        f.inputImage = res
+        f.rVector = CIVector(x: CGFloat(g.red), y: 0, z: 0, w: 0)
+        f.bVector = CIVector(x: 0, y: 0, z: CGFloat(g.blue), w: 0)
+        guard let out = f.outputImage?.cropped(to: res.extent),
+              let data = try? jpeg(out, quality: 0.95),
+              (try? data.write(to: resultURL)) != nil else { return nil }
+        return g
+    }
+
     /// Luminance of `img` scale-filled to exactly `size`, row-major 0...1.
     static func grayPixels(_ img: CIImage, size: PixelSize) -> [Float]? {
         let w = size.width, h = size.height

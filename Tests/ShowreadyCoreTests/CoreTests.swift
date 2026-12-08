@@ -20,7 +20,7 @@ final class CoreTests: XCTestCase {
 
     func testMissingModelErrorIsPlain() {
         let e = OpenAIError.http(status: 400, message: "The model 'gpt-image-1.5' does not exist.")
-        XCTAssertTrue(e.errorDescription!.contains("no longer offers this model"))
+        XCTAssertTrue(e.errorDescription!.contains("no longer offers the image models"))
     }
 
     func testCustomSizeKeepsAspectAndRules() {
