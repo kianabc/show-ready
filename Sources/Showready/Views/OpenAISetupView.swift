@@ -50,10 +50,25 @@ struct OpenAISetupView: View {
 
             step(2, "Add credit", button: "Add Credit", url: OpenAILinks.billing)
 
-            HStack {
-                Spacer()
-                Button(store.apiKey.isEmpty ? "Later" : "Done") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+            Divider()
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "wand.and.stars")
+                    .font(.title2).foregroundStyle(Color.accentColor)
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Or start free with Quick Enhance").font(.headline)
+                    Text("Brightens, balances color and sharpens on this Mac. No API key, no cost.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                if store.apiKey.isEmpty {
+                    Button("Use Quick Enhance") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                } else {
+                    Button("Done") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
             }
         }
         .padding(24)

@@ -88,21 +88,44 @@ struct EditPanel: View {
                       systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
+            // Without a key, the free Quick Enhance is the main button and the
+            // AI button leads to setup.
+            let hasKey = !store.apiKey.isEmpty
             Button {
                 store.requestRun(ids)
             } label: {
-                Text(ids.count > 1 ? "Edit \(ids.count) photos with AI  ≈\(est.dollarString)"
-                                   : "Edit with AI  ≈\(est.dollarString)")
+                Label(hasKey ? (ids.count > 1 ? "Edit \(ids.count) photos with AI  ≈\(est.dollarString)"
+                                             : "Edit with AI  ≈\(est.dollarString)")
+                             : "Edit with AI (connect OpenAI)",
+                      systemImage: "sparkles")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            .modifier(Prominent(on: hasKey))
+            .controlSize(.large)
             .disabled(store.isRunning || ids.isEmpty)
-            Button("Quick enhance on this Mac (free)") { store.quickEnhance(ids) }
-                .frame(maxWidth: .infinity)
-                .disabled(ids.isEmpty)
+            Button { store.quickEnhance(ids) } label: {
+                Label(ids.count > 1 ? "Quick Enhance \(ids.count) photos (free)" : "Quick Enhance (free)",
+                      systemImage: "wand.and.stars")
+                    .frame(maxWidth: .infinity)
+            }
+            .modifier(Prominent(on: !hasKey))
+            .controlSize(.large)
+            .disabled(ids.isEmpty)
+            Text("Quick Enhance brightens, balances color and sharpens, right on this Mac. No API key, no cost.")
+                .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .background(.bar)
+    }
+}
+
+/// The filled accent style for the one button that should draw the eye.
+private struct Prominent: ViewModifier {
+    var on: Bool
+    func body(content: Content) -> some View {
+        if on { content.buttonStyle(.borderedProminent) } else { content.buttonStyle(.bordered) }
     }
 }
 

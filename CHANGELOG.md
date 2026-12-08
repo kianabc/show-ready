@@ -6,6 +6,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 ## [0.9.1] — 2026-12-08
 
 ### Added
+- Quick Enhance is easier to find: a full-size button in the edit panel (the main one when no API key is set), a toolbar button, and a note on the setup screen that it's free and needs no API key.
 - A before-and-after welcome image on the setup screen and the empty projects screen.
 - Simple OpenAI setup in two steps: get an API key (paste it in) and add credit. Offered on first launch. The app is free; no subscription.
 - Add Credit buttons (home screen, edit panel, Settings) open your OpenAI billing page. Running out of credit now says so plainly, with an Add Credit button.
@@ -13,6 +14,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 - "Tell the AI" box at the top of the edit panel for anything the switches don't cover, like "make the carpet look lighter". It can change how surfaces look, never the house itself. Photos edited this way are flagged in edit-log.csv.
 
 ### Fixed
+- Project cards on the home screen no longer run into each other when a cover photo is wide; every card is the same size.
 - Closing the window and then clicking the Dock icon left the app with no window. The window now comes back.
 
 ## [0.9.0] — 2026-12-08

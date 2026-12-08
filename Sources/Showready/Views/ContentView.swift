@@ -97,6 +97,11 @@ struct ContentView: View {
     @ToolbarContentBuilder var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Button { ImportPanel.run(store) } label: { Label("Import", systemImage: "plus") }
+            Button { store.quickEnhance(store.selectedIDs) } label: {
+                Label("Quick Enhance", systemImage: "wand.and.stars")
+            }
+            .help("Free: brightens, balances color and sharpens the selected photos on this Mac. No API key needed.")
+            .disabled(store.selectedIDs.isEmpty)
             if store.isRunning {
                 ProgressView().controlSize(.small)
                 Button { store.cancel() } label: { Label("Stop", systemImage: "stop.fill") }
@@ -288,7 +293,7 @@ struct ProjectsHomeView: View {
     @State private var newName = ""
     @State private var hovered: String?
 
-    private let columns = [GridItem(.adaptive(minimum: 230, maximum: 300), spacing: 20)]
+    private let columns = [GridItem(.adaptive(minimum: 230, maximum: 300), spacing: 28)]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -333,7 +338,7 @@ struct ProjectsHomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 24) {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 32) {
                         ForEach(projects) { card($0) }
                     }
                     .padding(28)
@@ -354,19 +359,25 @@ struct ProjectsHomeView: View {
     private func card(_ p: AppStore.ProjectSummary) -> some View {
         Button { store.openProject(p.name) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                ZStack {
-                    Color.secondary.opacity(0.12)
-                    if let cover = p.cover {
-                        Image(nsImage: cover).resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        Image(systemName: "photo.on.rectangle").font(.largeTitle).foregroundStyle(.secondary)
+                // The cover sits in an overlay on a fixed 3:2 frame, so a wide
+                // or tall photo is cropped to the card instead of stretching
+                // it into its neighbours.
+                Color.secondary.opacity(0.12)
+                    .aspectRatio(3 / 2, contentMode: .fit)
+                    .overlay {
+                        if let cover = p.cover {
+                            Image(nsImage: cover).resizable().scaledToFill()
+                        } else {
+                            Image(systemName: "photo.on.rectangle").font(.largeTitle).foregroundStyle(.secondary)
+                        }
                     }
-                }
-                .frame(height: 160)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(hovered == p.id ? Color.accentColor : .clear, lineWidth: 3))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(hovered == p.id ? Color.accentColor : Color.white.opacity(0.08),
+                                      lineWidth: hovered == p.id ? 3 : 1))
+                    .shadow(color: .black.opacity(hovered == p.id ? 0.35 : 0.2), radius: hovered == p.id ? 10 : 5, y: 3)
+                    .scaleEffect(hovered == p.id ? 1.02 : 1)
+                    .animation(.easeOut(duration: 0.15), value: hovered)
                 Text(p.title).font(.headline).lineLimit(1)
                 Text(detail(p)).font(.caption).foregroundStyle(.secondary)
             }
