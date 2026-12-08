@@ -159,12 +159,12 @@ struct OutputSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Name and describe photos with AI after enhancing", isOn: Binding(
+                Toggle("Name and describe photos with every AI enhance", isOn: Binding(
                     get: { store.autoDescribe }, set: { store.autoDescribe = $0 }))
             } header: {
                 Text("Titles and descriptions")
             } footer: {
-                Text("Fills in a photo's title and description the first time it's enhanced, if they're empty. Never replaces what you typed. Costs a fraction of a cent per photo.")
+                Text("Enhance with AI also writes the photo's title and description. Never replaces what you typed. Costs a fraction of a cent per photo.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Processing") {

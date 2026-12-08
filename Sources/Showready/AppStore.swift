@@ -987,7 +987,6 @@ final class AppStore: ObservableObject {
                                                                       cost: 0, requestedAt: requestedAt))
                             self.photos[j].status = .done
                             self.applyAutoSelection(at: j, added: 1)
-                            self.autoDescribeIfNeeded(id)
                         case .failure(let e):
                             self.photos[j].status = .failed(e.localizedDescription)
                         }
@@ -1000,27 +999,12 @@ final class AppStore: ObservableObject {
 
     // MARK: Titles and descriptions
 
-    /// After an enhance: name the photo if it has no title yet and the user
-    /// has automatic naming on and a key set.
+    /// After an AI enhance: (re)write the title and description, unless the
+    /// user typed their own. Quick Enhance doesn't call this (it's free).
     func autoDescribeIfNeeded(_ id: PhotoItem.ID) {
         guard autoDescribe, !apiKey.isEmpty, let i = index(id),
-              photos[i].title.isEmpty, !describing.contains(id) else { return }
+              photos[i].title.isEmpty || photos[i].infoByAI, !describing.contains(id) else { return }
         Task { await describeOne(id, reportErrors: false) }
-    }
-
-    /// "Write with AI": (re)writes title and description for these photos.
-    func describe(_ ids: [PhotoItem.ID]) {
-        guard !apiKey.isEmpty else { showSetup = true; return }
-        let todo = ids.filter { !describing.contains($0) }
-        Task {
-            await withTaskGroup(of: Void.self) { group in
-                var it = todo.makeIterator()
-                for _ in 0..<3 { if let id = it.next() { group.addTask { await self.describeOne(id, reportErrors: true) } } }
-                while await group.next() != nil {
-                    if let id = it.next() { group.addTask { await self.describeOne(id, reportErrors: true) } }
-                }
-            }
-        }
     }
 
     private func describeOne(_ id: PhotoItem.ID, reportErrors: Bool) async {

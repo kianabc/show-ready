@@ -250,14 +250,6 @@ struct PhotoInfoFields: View {
                     .textFieldStyle(.plain)
                     .font(.title3.weight(.semibold))
                 if busy { ProgressView().controlSize(.small) }
-                Button {
-                    store.describe([photo.id])
-                } label: {
-                    Label(photo.title.isEmpty ? "Write with AI" : "Rewrite with AI", systemImage: "sparkles")
-                }
-                .controlSize(.small)
-                .disabled(busy)
-                .help("AI names the room and describes what's in the photo (a fraction of a cent)")
             }
             TextField("Description", text: Binding(
                 get: { photo.photoDescription },
