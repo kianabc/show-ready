@@ -511,9 +511,13 @@ struct RowThumbnail: View {
                         Image(systemName: "square.stack.fill")
                         Text("\(versions)")
                     }
-                    .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 4).padding(.vertical, 1.5)
-                    .background(Color.black.opacity(0.65), in: Capsule())
+                    .font(.system(size: 10, weight: .heavy)).foregroundStyle(.white)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    // Solid orange with a white ring: readable on bright
+                    // white rooms and on dark ones alike.
+                    .background(Color.orange, in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white, lineWidth: 1.2))
+                    .shadow(color: .black.opacity(0.35), radius: 1.5, y: 0.5)
                     .padding(3)
                     .help("\(versions) versions to choose from")
                 }
