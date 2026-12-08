@@ -26,20 +26,21 @@ struct OpenAISetupView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 10) {
-                step(1, "Get an API key", button: "Open OpenAI", url: OpenAILinks.apiKeys)
+                step(1, "Get an API key", button: "Get API Key", url: OpenAILinks.apiKeys)
                 HStack {
                     SecureField("Paste your key (starts with sk-)", text: $key)
                         .textFieldStyle(.roundedBorder)
-                    Button("Paste") {
-                        key = (NSPasteboard.general.string(forType: .string) ?? "")
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
-                    }
-                    Button("Save") { Task { await checkAndSave() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || checking)
                     if checking { ProgressView().controlSize(.small) }
                 }
                 .padding(.leading, 38)
+                // Saved on its own a second after the last change: no Save button.
+                .task(id: key) {
+                    let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !k.isEmpty, k != store.apiKey else { return }
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled else { return }
+                    await checkAndSave()
+                }
                 if let r = result {
                     Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(r.ok ? .green : .orange)
