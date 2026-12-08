@@ -158,7 +158,7 @@ struct LibraryView: View {
                 let approved = visible.filter { $0.selectedIndex != nil }.count
                 VStack(spacing: 8) {
                     HStack {
-                        Text("\(visible.count) photos\(approved > 0 ? ", \(approved) selected" : "")")
+                        Text("\(visible.count) photos\(approved > 0 ? ", \(approved) ready to save" : "")")
                         Spacer()
                         Text("All: ≈\(total.dollarString)")
                     }
@@ -180,14 +180,14 @@ struct LibraryView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .help("Marks photos the AI changed, for MLS disclosure.")
                         Button { store.saveApproved() } label: {
-                            Label("Save \(n) Photo\(n == 1 ? "" : "s")", systemImage: "square.and.arrow.down")
+                            Label("Save All \(n) Ready Photo\(n == 1 ? "" : "s")", systemImage: "square.and.arrow.down")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(.blue)
                         .controlSize(.large)
-                        .help("Choose a folder and save the \(n) photo\(n == 1 ? "" : "s") you picked")
+                        .help("Saves every photo in this list that has a version picked (\(n)), not only the highlighted ones.")
                     }
                 }
                 .padding(10).background(.bar)
