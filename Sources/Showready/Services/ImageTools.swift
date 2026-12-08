@@ -173,6 +173,24 @@ enum ImageTools {
         return g
     }
 
+    /// Keeps the AI result only inside the marked area; everywhere else the
+    /// pixels are the original's (as uploaded), so nothing outside can change.
+    static func pasteMarkedArea(result resultURL: URL, original upload: Data, matte: CIImage) -> Bool {
+        guard let res = try? loadCI(resultURL), let orig = CIImage(data: upload) else { return false }
+        let e = orig.extent
+        // Results normally come back at the upload's size; scale if not.
+        let fitted = res.extent.size == e.size ? res
+            : res.transformed(by: CGAffineTransform(scaleX: e.width / res.extent.width, y: e.height / res.extent.height))
+        let f = CIFilter.blendWithMask()
+        f.inputImage = fitted
+        f.backgroundImage = orig
+        f.maskImage = matte
+        guard let out = f.outputImage?.cropped(to: e),
+              let data = try? jpeg(out, quality: 0.95),
+              (try? data.write(to: resultURL)) != nil else { return false }
+        return true
+    }
+
     /// Luminance of `img` scale-filled to exactly `size`, row-major 0...1.
     static func grayPixels(_ img: CIImage, size: PixelSize) -> [Float]? {
         let w = size.width, h = size.height
@@ -245,6 +263,34 @@ enum MaskRenderer {
         ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
         ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
         ctx.setBlendMode(.clear)
+        draw(strokes, in: ctx, size: size, crop: crop)
+        guard let cg = ctx.makeImage() else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cg)
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    /// White where marked, black elsewhere, with a soft edge: the matte for
+    /// pasting an AI result back over the original.
+    static func matte(strokes: [MaskStroke], size: PixelSize,
+                      crop: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> CIImage? {
+        guard !strokes.isEmpty,
+              let ctx = CGContext(data: nil, width: size.width, height: size.height, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.setFillColor(gray: 0, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
+        ctx.setStrokeColor(gray: 1, alpha: 1)
+        draw(strokes, in: ctx, size: size, crop: crop)
+        guard let cg = ctx.makeImage() else { return nil }
+        let hard = CIImage(cgImage: cg)
+        let feather = max(2, Double(size.width) * 0.004)
+        return hard.clampedToExtent()
+            .applyingGaussianBlur(sigma: feather)
+            .cropped(to: hard.extent)
+    }
+
+    private static func draw(_ strokes: [MaskStroke], in ctx: CGContext, size: PixelSize, crop: CGRect) {
+        let w = CGFloat(size.width), h = CGFloat(size.height)
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
         for s in strokes {
@@ -261,9 +307,6 @@ enum MaskRenderer {
             for p in pts.dropFirst() { ctx.addLine(to: p) }
             ctx.strokePath()
         }
-        guard let cg = ctx.makeImage() else { return nil }
-        let rep = NSBitmapImageRep(cgImage: cg)
-        return rep.representation(using: .png, properties: [:])
     }
 }
 #endif

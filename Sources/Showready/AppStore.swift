@@ -37,6 +37,9 @@ struct PhotoItem: Identifiable {
     /// versions never changes what gets saved.
     var viewing: Int = 0
     var maskStrokes: [MaskStroke] = []
+    /// What the marked area is for: false removes objects there, true makes
+    /// the AI edit only that area and leaves the rest of the photo untouched.
+    var changeOnlyMarked = false
     /// Index of the first version the user hasn't looked at yet; nil when
     /// everything has been seen. Drives the "New" badges.
     var firstNew: Int? = nil
@@ -208,6 +211,7 @@ final class AppStore: ObservableObject {
             var maskStrokes: [MaskStroke]
             var results: [Version]
             var firstNew: Int?
+            var changeOnlyMarked: Bool?
         }
         var photos: [Photo]
         var listings: [String]
@@ -244,7 +248,7 @@ final class AppStore: ObservableObject {
                                                 cost: $0.cost, structureScore: $0.structureScore,
                                                 staged: $0.staged, requestedAt: $0.requestedAt)
                     },
-                    firstNew: p.firstNew)
+                    firstNew: p.firstNew, changeOnlyMarked: p.changeOnlyMarked)
             },
             listings: listings,
             currentListing: currentListing,
@@ -282,6 +286,7 @@ final class AppStore: ObservableObject {
             item.viewing = item.chosen
             if !lostVersions { item.firstNew = p.firstNew }
             item.maskStrokes = p.maskStrokes
+            item.changeOnlyMarked = p.changeOnlyMarked ?? false
             if !item.results.isEmpty { item.status = .done }
             return item
         }
@@ -753,7 +758,10 @@ final class AppStore: ObservableObject {
         let quality = effectiveQuality
         let size = outputSize(for: p)
         let hasMask = !p.maskStrokes.isEmpty
-        let prompt = PromptBuilder.prompt(for: p.options, hasMask: hasMask)
+        // "Change only this area": the AI's result is kept inside the mark only.
+        let markedOnly = hasMask && p.changeOnlyMarked
+        let prompt = markedOnly ? PromptBuilder.markedAreaPrompt(for: p.options)
+                                : PromptBuilder.prompt(for: p.options, hasMask: hasMask)
         let est = estimate(for: p)
         let level = settings.levelHorizonLocally
         let n = settings.variations
@@ -762,13 +770,16 @@ final class AppStore: ObservableObject {
         let workDir = self.workDir
         let sourceURL = p.url
         let sourceSize = p.size
-        let summary = p.options.summary
+        let summary = markedOnly
+            ? ["only the marked area changed"] + (p.options.customInstructions.isEmpty ? [] : p.options.summary.filter { $0.hasPrefix("agent instructions") })
+                + (p.options.stagingStyle != .none ? ["virtually staged (\(p.options.stagingStyle.rawValue))"] : [])
+            : p.options.summary
         let altered = p.options.isMaterialAlteration
         // Staging adds furniture on purpose, so staged results are judged
         // against the lower staging threshold — a redrawn room still scores
         // near zero and must be flagged.
         let staged = p.options.stagingStyle != .none
-        let guardColors = ColorGuard.applies(to: p.options)
+        let guardColors = !markedOnly && ColorGuard.applies(to: p.options)
         let known = models + ModelCatalog.defaults
         let candidates: [ImageModel] = ModelCatalog.fallbackOrder(startingAt: model.id)
             .compactMap { id in known.first { $0.id == id } }
@@ -801,6 +812,9 @@ final class AppStore: ObservableObject {
                 for data in r.images {
                     let u = workDir.appendingPathComponent("\(UUID().uuidString).jpg")
                     try data.write(to: u)
+                    if markedOnly, let matte = MaskRenderer.matte(strokes: strokes, size: size, crop: crop) {
+                        _ = ImageTools.pasteMarkedArea(result: u, original: upload, matte: matte)
+                    }
                     // Models warm whole rooms on their own; take that back.
                     if guardColors { ImageTools.removeAddedCast(sourceURL: sourceURL, resultURL: u) }
                     urls.append(u)

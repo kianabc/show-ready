@@ -16,6 +16,13 @@ struct EditPanel: View {
                 set: { new in if let i = store.index(id) { store.photos[i].options = new } })
             Form {
                 header(current)
+                if current.changeOnlyMarked && !current.maskStrokes.isEmpty {
+                    Section {
+                        Label("Only the area you marked will change, following Tell the AI. The rest of the photo stays exactly as it is, and the switches below are skipped.",
+                              systemImage: "paintbrush.pointed")
+                            .font(.callout).foregroundStyle(.blue)
+                    }
+                }
                 OptionsForm(o: binding)
                 costSection(current)
             }
@@ -199,7 +206,7 @@ struct OptionsForm: View {
         Section("Tell the AI (optional)") {
             LabeledBox(title: nil,
                        placeholder: o.kind == .interior
-                           ? "e.g. make the carpet look lighter, warm up the wood floors"
+                           ? "e.g. make the carpet light gray"
                            : "e.g. make the siding look brighter, remove the ladder by the garage",
                        text: $o.customInstructions)
             Text("Changes how things look, never the house itself.")

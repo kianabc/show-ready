@@ -125,7 +125,13 @@ struct CompareView: View {
             .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 440)
 
             if mode == .mark {
-                Slider(value: $brush, in: 0.005...0.08) { Text("Brush") }.frame(width: 160)
+                Picker("", selection: $photo.changeOnlyMarked) {
+                    Text("Remove objects").tag(false)
+                    Text("Change only this area").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .help("Remove objects: the AI erases what you paint. Change only this area: the AI does what you wrote in Tell the AI, only where you paint; the rest of the photo stays exactly as it is.")
+                Slider(value: $brush, in: 0.005...0.08) { Text("Brush") }.frame(width: 140)
                 Button("Clear") { photo.maskStrokes.removeAll() }
                     .disabled(photo.maskStrokes.isEmpty)
             }

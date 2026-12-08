@@ -36,3 +36,18 @@ final class ColorFidelityTests: XCTestCase {
         XCTAssertFalse(p.contains("warm, realistic glow"))
     }
 }
+
+final class MarkedAreaPromptTests: XCTestCase {
+    func testMarkedAreaPromptCarriesOnlyTheRequest() {
+        var o = EditOptions.defaults(for: .interior)
+        o.lightsOn = true
+        o.customInstructions = "make the carpet light gray"
+        let p = PromptBuilder.markedAreaPrompt(for: o)
+        XCTAssertTrue(p.contains("marked by the transparent part of the mask"))
+        XCTAssertTrue(p.contains("make the carpet light gray"))
+        XCTAssertTrue(p.contains("STRUCTURE LOCK"))
+        // Whole-photo switches don't belong in a marked-area edit.
+        XCTAssertFalse(p.contains("Turn on the existing light fixtures"))
+        XCTAssertFalse(p.contains("Professional color and exposure"))
+    }
+}

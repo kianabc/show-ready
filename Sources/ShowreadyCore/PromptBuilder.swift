@@ -66,6 +66,33 @@ public enum PromptBuilder {
         """
     }
 
+    /// Prompt for "change only the marked area": the agent's own request (and
+    /// staging, if on) applied inside the mask, nothing else. The app pastes
+    /// the result back over the original outside the mask, so the rest of the
+    /// photo cannot change; this prompt only has to get the inside right.
+    public static func markedAreaPrompt(for o: EditOptions) -> String {
+        let custom = o.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        var lines: [String] = []
+        lines.append("Edit only the area of this \(o.kind == .interior ? "interior" : "exterior") real estate photo that is marked by the transparent part of the mask. Leave every pixel outside the marked area exactly as it is.")
+        lines.append("")
+        lines.append(structureLock(o.kind, agentToneRequests: true))
+        lines.append("")
+        lines.append("WHAT TO DO INSIDE THE MARKED AREA:")
+        if !custom.isEmpty {
+            lines.append(custom)
+        } else if o.stagingStyle == .none {
+            lines.append("Clean it up so it looks fresh and well kept, without changing what it is, its color or its material.")
+        }
+        if o.stagingStyle != .none {
+            lines.append(stagingInstructions(o))
+        }
+        lines.append("")
+        lines.append("Keep the same surface, texture, pattern, shape and position inside the marked area unless the request above changes them. Match the lighting, shadows, perspective and grain of the rest of the photo so the edit blends in invisibly at the edges.")
+        lines.append("")
+        lines.append(guardrails)
+        return lines.joined(separator: "\n")
+    }
+
     public static func prompt(for o: EditOptions, hasMask: Bool = false) -> String {
         var lines: [String] = []
         lines.append("Edit this \(o.kind == .interior ? "interior" : "exterior") real estate photo so it looks professionally photographed and edited for an MLS listing.")
