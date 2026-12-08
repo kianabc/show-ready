@@ -103,7 +103,8 @@ public enum PromptBuilder {
         CHANGE TO MAKE:
         \(r)
 
-        If the change adds furniture or decor, make it a realistic, ordinary piece in the same style as what is already in the photo, correctly scaled, standing on the floor with natural contact shadows, lit like the rest of the photo with the same color temperature, sharpness and grain. Leave walking paths clear and never block a door, doorway or window. Do not move, restyle or remove anything else.
+        If the change is about furniture or decor already in the photo (move it, turn it, swap it, remove it), do it fully, not as a small nudge: turning a sofa to face something means redrawing that sofa from the new angle, so the camera may now see its side or its front instead of its back. "Facing" something means the seat cushions point toward it and someone sitting there would look straight at it.
+        If the change adds furniture or decor, make it a realistic, ordinary piece in the same style as what is already in the photo, correctly scaled, standing on the floor with natural contact shadows, lit like the rest of the photo with the same color temperature, sharpness and grain. Leave walking paths clear and never block a door, doorway or window. Apart from what the change names, do not move, restyle or remove anything.
 
         \(structureLock(kind, agentToneRequests: true))
 
