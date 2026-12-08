@@ -3,7 +3,7 @@
 All notable changes to Showready. One section per release, newest first.
 Versions follow semantic versioning: patch for fixes, minor for features.
 
-## [0.9.0] — 2026-12-07
+## [0.9.0] — 2026-12-08
 
 ### Added
 - A Projects home screen the app opens to. Click a project to go in; "‹ Projects" goes back. Right-click a project to delete it.
