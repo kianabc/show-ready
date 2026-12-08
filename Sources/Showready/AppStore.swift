@@ -1040,15 +1040,72 @@ final class AppStore: ObservableObject {
 
     func roomLead(_ group: String) -> PhotoItem? { roomMembers(group).first }
 
+    /// Groups photos into one room: they share one set of edits, sit
+    /// together in the list (first in list order leads), and are enhanced
+    /// together.
     func groupAsSameRoom(_ ids: [PhotoItem.ID]) {
         guard ids.count > 1 else { return }
         let group = UUID().uuidString
-        for id in ids {
+        let order = listingSections.flatMap(\.items).map(\.id)
+        let members = ids.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
+        let shared = members.first.flatMap(index).map { photos[$0].options }
+        for id in members {
             guard let i = index(id) else { continue }
             let old = photos[i].roomGroup
             photos[i].roomGroup = group
             photos[i].matchPlan = nil
+            if let shared { photos[i].options = shared }
             if let old { dissolveIfAlone(old) }
+        }
+        // Keep the angles next to each other, right after the lead.
+        if let lead = members.first, let at = order.firstIndex(of: lead) {
+            var arranged = order.filter { !members.contains($0) || $0 == lead }
+            let pos = arranged.firstIndex(of: lead).map { $0 + 1 } ?? min(at, arranged.count)
+            arranged.insert(contentsOf: members.dropFirst(), at: pos)
+            for (n, id) in arranged.enumerated() { if let i = index(id) { photos[i].sortIndex = n } }
+            sortMode = .custom
+        }
+    }
+
+    /// Unlinks every photo of a room; each keeps its own copy of the edits.
+    func separateRoom(_ group: String) {
+        for i in photos.indices where photos[i].roomGroup == group {
+            photos[i].roomGroup = nil
+            photos[i].matchPlan = nil
+        }
+    }
+
+    /// Edits made on any angle of a room apply to all its angles.
+    func setOptions(_ id: PhotoItem.ID, _ new: EditOptions) {
+        guard let i = index(id) else { return }
+        guard let group = photos[i].roomGroup else { photos[i].options = new; return }
+        for j in photos.indices where photos[j].roomGroup == group { photos[j].options = new }
+    }
+
+    /// The photos an action on `id` covers: the whole room if it is in one.
+    func roomScope(_ id: PhotoItem.ID) -> [PhotoItem.ID] {
+        guard let i = index(id), let group = photos[i].roomGroup else { return [id] }
+        return roomMembers(group).map(\.id)
+    }
+
+    /// Enhance with AI for a whole room. With staging on, the lead is staged
+    /// first, its new version selected, and the other angles then copy it.
+    func enhanceRoom(_ group: String) {
+        guard !apiKey.isEmpty else { showSetup = true; return }
+        let members = roomMembers(group)
+        guard let lead = members.first else { return }
+        guard lead.options.stagingStyle != .none else { run(members.map(\.id)); return }
+        let leadID = lead.id
+        let before = lead.results.count
+        run([leadID])
+        let task = runTask
+        Task {
+            await task?.value
+            guard let i = index(leadID), photos[i].results.count > before,
+                  photos[i].roomGroup == group else { return }
+            photos[i].chosen = photos[i].results.count - 1
+            photos[i].approved = true
+            matchStaging(group)
         }
     }
 

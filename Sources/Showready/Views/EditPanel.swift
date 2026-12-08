@@ -13,7 +13,7 @@ struct EditPanel: View {
         if let id = primaryID, let current = store.photos.first(where: { $0.id == id }) {
             let binding = Binding<EditOptions>(
                 get: { store.photos.first { $0.id == id }?.options ?? current.options },
-                set: { new in if let i = store.index(id) { store.photos[i].options = new } })
+                set: { new in store.setOptions(id, new) })
             Form {
                 header(current)
                 if let group = current.roomGroup { roomSection(current, group: group) }
@@ -43,7 +43,7 @@ struct EditPanel: View {
                     if let i = store.index(p.id) {
                         var o = store.defaultOptions(for: k)
                         o.customInstructions = store.photos[i].options.customInstructions
-                        store.photos[i].options = o
+                        store.setOptions(p.id, o)
                     }
                 })) {
                 ForEach(PhotoKind.allCases) { Text($0.label).tag($0) }
@@ -100,42 +100,43 @@ struct EditPanel: View {
         }
     }
 
-    /// Shown on photos that are angles of one room.
+    /// Shown on photos that are angles of one room: they share one set of
+    /// edits and are enhanced together.
     @ViewBuilder private func roomSection(_ p: PhotoItem, group: String) -> some View {
         let members = store.roomMembers(group)
-        let lead = members.first
-        let isLead = lead?.id == p.id
-        let others = members.count - 1
+        let leadName = members.first?.displayTitle ?? "the first photo"
+        let staging = p.options.stagingStyle != .none
         let ready = store.stagedLeadVersion(group) != nil
         let planning = store.planningRooms.contains(group)
-        Section("Same room, \(members.count) angles") {
-            if isLead {
-                Text(ready
-                     ? "The other \(others == 1 ? "angle copies" : "\(others) angles copy") the furniture in the version you selected here."
-                     : "Stage this photo first and select the version you like. Then the other \(others == 1 ? "angle copies" : "\(others) angles copy") its furniture and where it sits.")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text(ready
-                     ? "Copies the furniture from \(lead?.displayTitle ?? "the first photo"), placed the same way from this angle."
-                     : "Stage \(lead?.displayTitle ?? "the first photo of this room") first and select a version. This photo then copies its furniture.")
+        Section {
+            Label("\(members.count) photos of one room. The edits below apply to all of them.",
+                  systemImage: "rectangle.on.rectangle")
+                .font(.callout.weight(.medium))
+            if staging {
+                Text("Enhance with AI stages \(leadName) first, then gives the other angles the same furniture in the same places.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button {
-                store.matchStaging(group)
-            } label: {
-                HStack {
-                    if planning { ProgressView().controlSize(.small) }
-                    Text(planning ? "Reading the furniture…" : "Match staging in \(others == 1 ? "the other angle" : "\(others) other angles")")
+            if planning {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Reading the furniture in \(leadName)…").font(.callout).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity)
+            } else if staging && ready {
+                Button("Match the other angles to \(leadName) again") { store.matchStaging(group) }
+                    .disabled(store.isRunning)
+                    .help("Uses the version of \(leadName) you have selected now.")
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(!ready || planning || store.isRunning)
-            Button("Not the same room") { store.leaveRoomGroup(p.id) }
-                .buttonStyle(.link)
-                .font(.callout)
+            HStack {
+                Button("Separate Photos") { store.separateRoom(group) }
+                    .help("Unlink these photos. Each keeps its edits and can be changed on its own.")
+                Spacer()
+                Button("Remove This Photo") { store.leaveRoomGroup(p.id) }
+                    .buttonStyle(.link).font(.callout)
+                    .help("Takes only this photo out of the room.")
+            }
+        } header: {
+            Text("Same room")
         }
     }
 
@@ -151,7 +152,13 @@ struct EditPanel: View {
         let e = store.estimate(for: p)
         let selected = store.selectedIDs
         return Section("Cost") {
-            LabeledContent("This photo", value: "≈ \(e.dollars.dollarString)")
+            if let group = p.roomGroup, selected.count == 1 {
+                let room = store.roomScope(p.id)
+                LabeledContent("This room (\(room.count) photos)", value: "≈ \(store.estimate(ids: room).dollarString)")
+                    .help("Plus about 1¢ to read the furniture in \(store.roomLead(group)?.displayTitle ?? "the first photo") when staging.")
+            } else {
+                LabeledContent("This photo", value: "≈ \(e.dollars.dollarString)")
+            }
             if selected.count > 1 {
                 LabeledContent("\(selected.count) selected", value: "≈ \(store.estimate(ids: selected).dollarString)")
             }
@@ -164,8 +171,11 @@ struct EditPanel: View {
     }
 
     private func actions(_ p: PhotoItem) -> some View {
-        let ids = store.selectedIDs
+        // A photo in a room acts for the whole room.
+        let group = store.selection.count == 1 ? p.roomGroup : nil
+        let ids = group != nil ? store.roomScope(p.id) : store.selectedIDs
         let est = store.estimate(ids: ids)
+        let planning = group.map { store.planningRooms.contains($0) } ?? false
         return VStack(spacing: 8) {
             presetLinks(p)
             // Two square tiles: free Quick Enhance on the left, the AI edit
@@ -173,16 +183,18 @@ struct EditPanel: View {
             let hasKey = !store.apiKey.isEmpty
             HStack(spacing: 10) {
                 ActionTile(icon: "wand.and.stars",
-                           title: ids.count > 1 ? "Quick Enhance \(ids.count)" : "Quick Enhance",
+                           title: group != nil ? "Quick Enhance Room" : ids.count > 1 ? "Quick Enhance \(ids.count)" : "Quick Enhance",
                            subtitle: "Free, no API key",
                            highlighted: false) { store.quickEnhance(ids) }
                     .disabled(ids.isEmpty)
                     .help("Brightens, balances color and sharpens, right on this Mac. No API key, no cost.")
                 ActionTile(icon: "sparkles",
-                           title: ids.count > 1 ? "Enhance \(ids.count) with AI" : "Enhance with AI",
+                           title: group != nil ? "Enhance Room with AI" : ids.count > 1 ? "Enhance \(ids.count) with AI" : "Enhance with AI",
                            subtitle: hasKey ? "≈ \(est.dollarString)" : "Connect OpenAI",
-                           highlighted: true) { store.requestRun(ids) }
-                    .disabled(store.isRunning || ids.isEmpty)
+                           highlighted: true) {
+                    if let group { store.enhanceRoom(group) } else { store.requestRun(ids) }
+                }
+                    .disabled(store.isRunning || ids.isEmpty || planning)
             }
         }
         .padding(12)

@@ -229,6 +229,12 @@ struct LibraryView: View {
     private func rows(_ items: [PhotoItem]) -> some View {
         ForEach(items) { p in
             HStack(spacing: 10) {
+                // Angles of one room share a bar down the left, so they read as one.
+                if p.roomGroup != nil {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color.accentColor)
+                        .frame(width: 3).padding(.vertical, -4)
+                        .padding(.trailing, -4)
+                }
                 RowThumbnail(original: p.thumbnail,
                              edited: p.selectedIndex != nil ? p.chosenVersion?.url : nil,
                              versions: p.results.count)
@@ -284,6 +290,11 @@ struct LibraryView: View {
                             Button("Unsorted") { store.moveToListing(targets(p), listing: "") }
                         }
                     }
+                }
+                if let group = p.roomGroup {
+                    Button("Separate Room Photos") { store.separateRoom(group) }
+                } else if store.selection.count > 1 && store.selection.contains(p.id) {
+                    Button("Group as Same Room") { store.groupAsSameRoom(store.selectedIDs) }
                 }
                 Button("Remove from library") { store.requestRemove(targets(p)) }
                 Button("Show original in Finder") { NSWorkspace.shared.activateFileViewerSelecting([p.url]) }
