@@ -362,6 +362,21 @@ final class AppStore: ObservableObject {
         return o
     }
 
+    /// True when a photo's edits differ from the saved default for its kind.
+    /// Photo-specific instructions don't count, and unset optional fields
+    /// compare equal to their off/empty values.
+    func editsDifferFromDefault(_ p: PhotoItem) -> Bool {
+        func norm(_ o: EditOptions) -> EditOptions {
+            var o = o
+            o.customInstructions = ""
+            o.removeStrays = o.removeStrayObjects
+            let notes = o.stagingRequest.trimmingCharacters(in: .whitespacesAndNewlines)
+            o.stagingNotes = notes.isEmpty ? nil : notes
+            return o
+        }
+        return norm(p.options) != norm(defaultOptions(for: p.options.kind))
+    }
+
     /// Saves one photo's options as the preset for new photos of that kind.
     func saveDefaultOptions(from id: PhotoItem.ID) {
         guard let src = photos.first(where: { $0.id == id }) else { return }
