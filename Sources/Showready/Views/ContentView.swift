@@ -102,20 +102,6 @@ struct ContentView: View {
                 Button { store.cancel() } label: { Label("Stop", systemImage: "stop.fill").labelStyle(.titleAndIcon) }
             }
         }
-        ToolbarItem(placement: .primaryAction) {
-            let n = store.approvedIDs.count
-            Button { store.saveApproved() } label: {
-                Label(n > 0 ? "Save \(n) Photo\(n == 1 ? "" : "s")" : "Save Photos", systemImage: "square.and.arrow.down")
-                    .labelStyle(.titleAndIcon)
-                    .padding(.horizontal, 6)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.blue)
-            .controlSize(.large)
-            .disabled(n == 0)
-            .help(n == 0 ? "Pick a version above each photo first"
-                         : "Choose a folder and save the \(n) photo\(n == 1 ? "" : "s") you picked")
-        }
     }
 }
 
@@ -170,13 +156,29 @@ struct LibraryView: View {
             if !visible.isEmpty {
                 let total = store.estimate(ids: visible.map(\.id))
                 let approved = visible.filter { $0.selectedIndex != nil }.count
-                HStack {
-                    Text("\(visible.count) photos\(approved > 0 ? ", \(approved) selected" : "")")
-                    Spacer()
-                    Text("All: ≈\(total.dollarString)")
+                VStack(spacing: 8) {
+                    HStack {
+                        Text("\(visible.count) photos\(approved > 0 ? ", \(approved) selected" : "")")
+                        Spacer()
+                        Text("All: ≈\(total.dollarString)")
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    // Save lives here, under the photos it saves, and only once
+                    // there is something picked to save.
+                    let n = store.approvedIDs.count
+                    if n > 0 {
+                        Button { store.saveApproved() } label: {
+                            Label("Save \(n) Photo\(n == 1 ? "" : "s")", systemImage: "square.and.arrow.down")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.blue)
+                        .controlSize(.large)
+                        .help("Choose a folder and save the \(n) photo\(n == 1 ? "" : "s") you picked")
+                    }
                 }
-                .font(.caption).foregroundStyle(.secondary)
-                .padding(8).background(.bar)
+                .padding(10).background(.bar)
             }
         }
     }
