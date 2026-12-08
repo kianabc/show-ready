@@ -9,6 +9,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 - Drag photos up and down to set their order ("My order" in the sort menu). Saving keeps that order and names files "01 - Kitchen.jpg", "02 - Living Room.jpg" and so on.
 - Title and description for every photo, above the photo. Every Enhance with AI fills them in, never replacing what you typed. They go into the saved file names and edit-log.csv.
 - The photo list shows the selected AI version as the thumbnail, and a small stack badge with the count on photos that have more than one version to choose from.
+- Removed the "structurally different" warning and the ⚠ on version thumbnails; compare with the Original tab instead.
 - Change box on the photo: type a change (e.g. "add a sofa facing the TV") and it is made on the version on screen, leaving the rest as is. The result is a new version.
 - Enhancing many photos at once keeps rooms together: each room's first photo is staged first, then its other angles copy it, while all other photos run as usual.
 - Clicking any photo of a room selects the whole room; an eye marks the angle on screen, and clicking another angle shows it.

@@ -69,12 +69,6 @@ struct CompareView: View {
                     }
                 }
             }
-            if photo.viewedVersion?.structureSuspect == true {
-                Label("This version looks structurally different from the original. The AI may have redrawn parts of the building — compare carefully and re-run or discard it.",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange).font(.callout).padding(8)
-                    .frame(maxWidth: .infinity).background(.orange.opacity(0.1))
-            }
             if case .failed(let msg) = photo.status {
                 Text(msg).foregroundStyle(.red).font(.callout).padding(8)
                     .frame(maxWidth: .infinity).background(.red.opacity(0.08))
@@ -382,7 +376,7 @@ struct VersionStrip: View {
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                Text("v\(i + 1)\(v.structureSuspect ? " ⚠" : "")")
+                Text("v\(i + 1)")
                     .font(.caption2.bold()).foregroundStyle(.white)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(.black.opacity(0.6), in: Capsule())
