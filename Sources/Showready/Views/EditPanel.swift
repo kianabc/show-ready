@@ -48,37 +48,45 @@ struct EditPanel: View {
     /// something differs from the saved default, or when there are other
     /// selected photos to copy to.
     @ViewBuilder private func presetLinks(_ p: PhotoItem) -> some View {
-            let kind = p.options.kind.label.lowercased()
-            let changed = store.editsDifferFromDefault(p)
-            let multi = store.selection.count > 1
-            if changed || multi || defaultsSaved {
-                HStack(spacing: 14) {
-                    if defaultsSaved {
-                        Label("Saved as your default", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        if multi {
-                            Button("Copy to \(store.selection.count) selected") {
-                                store.applyOptionsToSelection(from: p.id)
-                            }
-                            .help("Gives the other selected \(kind) photos these same edits.")
+        let kind = p.options.kind.label.lowercased()
+        let changed = store.editsDifferFromDefault(p)
+        let multi = store.selection.count > 1
+        if changed || multi || defaultsSaved {
+            VStack(spacing: 6) {
+                if defaultsSaved {
+                    Label("Saved as your default", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                } else {
+                    if multi {
+                        wideButton("Copy to \(store.selection.count) selected", icon: "square.on.square") {
+                            store.applyOptionsToSelection(from: p.id)
                         }
-                        if changed {
-                            Button("Apply to all \(kind)s") { store.applyOptionsToAll(from: p.id) }
-                                .help("Gives every \(kind) photo in this project these same edits.")
-                            Button("Save as default") {
-                                store.saveDefaultOptions(from: p.id)
-                                defaultsSaved = true
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { defaultsSaved = false }
-                            }
-                            .help("New \(kind) photos you import will start with these settings.")
+                        .help("Gives the other selected \(kind) photos these same edits.")
+                    }
+                    if changed {
+                        wideButton("Apply to all \(kind)s", icon: "square.stack.3d.up") {
+                            store.applyOptionsToAll(from: p.id)
                         }
+                        .help("Gives every \(kind) photo in this project these same edits.")
+                        wideButton("Save as default", icon: "bookmark") {
+                            store.saveDefaultOptions(from: p.id)
+                            defaultsSaved = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { defaultsSaved = false }
+                        }
+                        .help("New \(kind) photos you import will start with these settings.")
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .buttonStyle(.link)
-                .font(.callout)
             }
+        }
+    }
+
+    private func wideButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
     }
 
     private func costSection(_ p: PhotoItem) -> some View {
