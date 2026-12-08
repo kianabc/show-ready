@@ -83,11 +83,6 @@ struct EditPanel: View {
         let ids = store.selectedIDs
         let est = store.estimate(ids: ids)
         return VStack(spacing: 8) {
-            if p.options.isMaterialAlteration {
-                Label("Adds or changes things buyers will see. Many MLSs require a \"virtually enhanced\" disclosure.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange)
-            }
             // Two square tiles: free Quick Enhance on the left, the AI edit
             // on the right in blue.
             let hasKey = !store.apiKey.isEmpty
