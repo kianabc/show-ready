@@ -15,6 +15,8 @@ struct OpenAISetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
+            WelcomeImage(height: 300)
+                .padding([.horizontal, .top], -24)
             HStack(spacing: 12) {
                 LogoView(size: 44)
                 Text("Connect to OpenAI").font(.title2.weight(.semibold))
@@ -55,7 +57,7 @@ struct OpenAISetupView: View {
             }
         }
         .padding(24)
-        .frame(width: 520)
+        .frame(width: 600)
     }
 
     private func step(_ n: Int, _ title: String, button: String, url: URL) -> some View {
@@ -81,6 +83,30 @@ struct OpenAISetupView: View {
             result = (true, "Connected.")
         } catch {
             result = (false, error.localizedDescription)
+        }
+    }
+}
+#endif
+
+#if os(macOS)
+/// A real before/after from the app: what Show Ready does, at a glance.
+/// Shown on the welcome screens; hidden when run from source without it.
+struct WelcomeImage: View {
+    var height: CGFloat? = nil
+    private static let image: NSImage? = Bundle.main
+        .url(forResource: "welcome-before-after", withExtension: "jpg")
+        .flatMap(NSImage.init(contentsOf:))
+
+    var body: some View {
+        if let img = Self.image {
+            Image(nsImage: img)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                // Anchored to the top so the Edited/Original labels stay in
+                // view; any cropping takes street off the bottom.
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .top)
+                .clipped()
+                .accessibilityLabel("A house photo before and after editing")
         }
     }
 }

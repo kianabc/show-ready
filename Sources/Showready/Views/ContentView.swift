@@ -321,7 +321,10 @@ struct ProjectsHomeView: View {
             let projects = store.projects
             if projects.isEmpty {
                 VStack(spacing: 14) {
-                    LogoView(size: 160)
+                    WelcomeImage(height: 340)
+                        .frame(maxWidth: 620)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .shadow(radius: 8, y: 3)
                     Text("No projects yet").font(.title2)
                     Text("Make a project for each listing, then import its photos.")
                         .foregroundStyle(.secondary)

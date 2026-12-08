@@ -56,6 +56,7 @@ if [ ! -f "$ICNS" ] || [ "$LOGO_SRC" -nt "$ICNS" ] || [ "$ICON_MAIN" -nt "$ICNS"
     && iconutil -c icns "$ROOT/build/Showready.iconset" -o "$ICNS"
 fi
 cp "$ROOT/Resources/Showready.icns" "$APP/Contents/Resources/Showready.icns"
+cp "$ROOT/Resources/welcome-before-after.jpg" "$APP/Contents/Resources/"
 
 # A Developer ID identity wins when present — that's the one that can be
 # notarised. Otherwise ad-hoc, which is what CI and other people's Macs get.
