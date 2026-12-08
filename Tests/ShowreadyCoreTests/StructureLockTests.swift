@@ -10,7 +10,7 @@ final class StructureLockTests: XCTestCase {
             let lock = p.range(of: "STRUCTURE LOCK")!
             XCTAssertLessThan(lock.lowerBound, p.range(of: "EDITS TO MAKE")!.lowerBound)
             XCTAssertTrue(p.contains("under no circumstances change the structure"))
-            XCTAssertTrue(p.contains("only where they do not break the structure lock"))
+            XCTAssertTrue(p.contains("Skip any part that would add, remove, move or reshape part of the building"))
         }
         XCTAssertTrue(PromptBuilder.structureLock(.interior).contains("every wall and where it stands"))
         XCTAssertTrue(PromptBuilder.structureLock(.exterior).contains("utility lines"))

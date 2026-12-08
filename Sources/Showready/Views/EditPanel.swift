@@ -129,6 +129,19 @@ struct LabeledBox: View {
 struct OptionsForm: View {
     @Binding var o: EditOptions
 
+    /// The agent's own words, for anything the switches don't cover.
+    private var instructionsSection: some View {
+        Section("Tell the AI (optional)") {
+            LabeledBox(title: nil,
+                       placeholder: o.kind == .interior
+                           ? "e.g. make the carpet look lighter, warm up the wood floors"
+                           : "e.g. make the siding look brighter, remove the ladder by the garage",
+                       text: $o.customInstructions)
+            Text("Changes how things look, never the house itself.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     /// Staging style, plus a free-text request that appears once staging is on.
     @ViewBuilder private var stagingControls: some View {
         let interior = o.kind == .interior
@@ -149,6 +162,7 @@ struct OptionsForm: View {
     }
 
     var body: some View {
+        instructionsSection
         Section("Always") {
             Toggle("Color, exposure and white balance", isOn: $o.colorAndExposure)
             Toggle("Fix lens distortion (fisheye, barrel)", isOn: $o.lensCorrection)
@@ -187,10 +201,6 @@ struct OptionsForm: View {
                 Toggle("Remove yard signs", isOn: $o.removeSigns)
                 stagingControls
             }
-        }
-        Section("Extra instructions") {
-            LabeledBox(title: nil, placeholder: "e.g. remove the ladder by the garage",
-                       text: $o.customInstructions)
         }
     }
 }

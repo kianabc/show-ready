@@ -170,13 +170,17 @@ public struct EditOptions: Codable, Hashable, Sendable {
             if removeSigns { s.append("signs removed") }
         }
         if stagingStyle != .none { s.append("virtually staged (\(stagingStyle.rawValue))") }
-        if !customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { s.append("custom") }
+        if !customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { s.append("agent instructions: " + customInstructions
+                .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }.joined(separator: " / ")) }
         return s
     }
 
     /// True when the edit adds or removes things a buyer would see in person.
     /// Many MLSs require disclosing these as "digitally altered" or "virtually enhanced".
     public var isMaterialAlteration: Bool {
+        // The agent's own words can change how surfaces look; flag for review.
+        if !customInstructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
         switch kind {
         case .interior:
             return fireInFireplace || lightsOn || tvScreen == .scenic || declutter == .thorough

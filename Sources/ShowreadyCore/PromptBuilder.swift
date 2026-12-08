@@ -22,12 +22,16 @@ public enum PromptBuilder {
     /// Stated before the edits as well as in the guardrails: the models weigh
     /// the opening of a prompt most, and a redrawn house is the one failure
     /// that makes a listing photo unusable.
-    public static func structureLock(_ kind: PhotoKind) -> String {
+    /// `agentToneRequests` loosens one thing only: the agent's own written
+    /// requests may change the color, brightness or tone of surfaces that are
+    /// already there ("make the carpet lighter"). Nothing about the building's
+    /// shape, position or materials loosens.
+    public static func structureLock(_ kind: PhotoKind, agentToneRequests: Bool = false) -> String {
         let specifics = kind == .interior
             ? "every wall and where it stands, the room's shape and size, ceiling height and shape, beams and soffits, every window, door, doorway and opening, closets, stairs and railings, flooring, cabinets, countertops, built-ins, light fixtures, outlets, switches and vents"
             : "the roofline, every wall, window, door, garage door, step, porch, post, railing, gutter and downspout, the siding and trim, the driveway, walkways, fences, retaining walls, planting beds, trees, the lot's shape and size, utility lines and poles, and neighboring houses"
         return """
-        STRUCTURE LOCK (overrides everything else in this request): under no circumstances change the structure of the \(kind == .interior ? "home" : "house or property"). That means \(specifics) all stay exactly as photographed: same position, size, shape, count, material and color. Nothing may be added to, moved on, removed from or redesigned in the building itself. Only loose, movable items that are not attached to the building may be removed, and only when an edit below asks for it.
+        STRUCTURE LOCK (overrides everything else in this request): under no circumstances change the structure of the \(kind == .interior ? "home" : "house or property"). That means \(specifics) all stay exactly as photographed: same position, size, shape, count, material and color\(agentToneRequests ? " (the one exception: where the agent's own requests below ask for it, the color, brightness or tone of an existing surface may change, such as lighter carpet or warmer wood floors; it stays the same surface, material, texture, shape and position)" : ""). Nothing may be added to, moved on, removed from or redesigned in the building itself. Only loose, movable items that are not attached to the building may be removed, and only when an edit below asks for it.
         """
     }
 
@@ -67,7 +71,8 @@ public enum PromptBuilder {
         lines.append("Edit this \(o.kind == .interior ? "interior" : "exterior") real estate photo so it looks professionally photographed and edited for an MLS listing.")
         lines.append("This is a retouching job on the exact photograph provided, never a redesign: the same property, from the same angle, with every permanent feature in the same place. Change only what the edits below ask for.")
         lines.append("")
-        lines.append(structureLock(o.kind))
+        let custom = o.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        lines.append(structureLock(o.kind, agentToneRequests: !custom.isEmpty))
         lines.append("")
         lines.append("EDITS TO MAKE:")
 
@@ -165,10 +170,9 @@ public enum PromptBuilder {
             lines.append("- Remove the objects inside the transparent masked area and fill it with what would naturally be behind them, matching surrounding surfaces, lighting and texture exactly.")
         }
 
-        let custom = o.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
         if !custom.isEmpty {
             lines.append("")
-            lines.append("ADDITIONAL INSTRUCTIONS FROM THE AGENT (follow these only where they do not break the structure lock; if one would change the building, skip it):")
+            lines.append("THE AGENT'S OWN REQUESTS (do these, as well as the edits above. They may change the look of what is already in the photo: color, brightness, tone, cleanliness. Skip any part that would add, remove, move or reshape part of the building):")
             lines.append(custom)
         }
 

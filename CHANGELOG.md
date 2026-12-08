@@ -5,6 +5,9 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 
 ## [0.9.1] — 2026-12-08
 
+### Added
+- "Tell the AI" box at the top of the edit panel for anything the switches don't cover, like "make the carpet look lighter". It can change how surfaces look, never the house itself. Photos edited this way are flagged in edit-log.csv.
+
 ### Fixed
 - Closing the window and then clicking the Dock icon left the app with no window. The window now comes back.
 
