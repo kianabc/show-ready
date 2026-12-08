@@ -148,6 +148,8 @@ struct AppSettings: Codable, Equatable {
     var sortMode: String? = nil
     /// Name and describe photos with AI when they're enhanced.
     var autoDescribe: Bool? = nil
+    /// Save as "01 - Kitchen.jpg" in list order; off keeps the original file names.
+    var numberedNames: Bool? = nil
     /// The caption model that last worked.
     var describeModel: String? = nil
 }
@@ -578,6 +580,10 @@ final class AppStore: ObservableObject {
         set { settings.sortMode = newValue.rawValue; settings.sortRecentFirst = newValue == .recent }
     }
 
+    var numberedNames: Bool {
+        get { settings.numberedNames ?? true }
+        set { settings.numberedNames = newValue }
+    }
     var autoDescribe: Bool {
         get { settings.autoDescribe ?? true }
         set { settings.autoDescribe = newValue }
@@ -1110,6 +1116,7 @@ final class AppStore: ObservableObject {
             var base: String; var original: String; var version: EditVersion
             var approved: Bool; var listing: String
             var title: String; var description: String
+            var fileName: String
         }
         // Saved in the order the list shows (the user's drag order by default),
         // numbered from 01 in that order.
@@ -1121,8 +1128,10 @@ final class AppStore: ObservableObject {
         let addSuffix = settings.addDisclosureToFilename
         let jobs = ready.map {
             Job(base: Self.fileTitle($0), original: $0.url.lastPathComponent, version: $0.chosenVersion!,
-                approved: $0.approved, listing: $0.listing, title: $0.title, description: $0.photoDescription)
+                approved: $0.approved, listing: $0.listing, title: $0.title, description: $0.photoDescription,
+                fileName: $0.name)
         }
+        let numbered = numberedNames
         isRunning = true
         defer { isRunning = false }
         return await Task.detached(priority: .userInitiated) { () -> [String] in
@@ -1143,7 +1152,8 @@ final class AppStore: ObservableObject {
                     // Never overwrite: a second save into the same folder, or
                     // moving one save's files next to another's, would make
                     // Finder replace (and trash) the earlier photos.
-                    let name = Self.unusedName(String(format: "%02d - %@%@", n + 1, job.base, suffix), in: dir)
+                    let base = numbered ? String(format: "%02d - %@", n + 1, job.base) : job.fileName
+                    let name = Self.unusedName(base + suffix, in: dir)
                     do {
                         try ImageTools.export(v.url, to: dir.appendingPathComponent(name), longEdge: longEdge)
                         let edits = v.edits.joined(separator: "; ").replacingOccurrences(of: "\"", with: "'")

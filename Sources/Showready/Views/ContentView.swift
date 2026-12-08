@@ -167,6 +167,12 @@ struct LibraryView: View {
                     // there is something picked to save.
                     let n = store.approvedIDs.count
                     if n > 0 {
+                        Toggle(isOn: Binding(get: { store.numberedNames }, set: { store.numberedNames = $0 })) {
+                            Text("Name files in order (01 - Kitchen…)").font(.callout)
+                        }
+                        .toggleStyle(.checkbox)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help("On: files are numbered in list order and named by their title. Off: files keep their original names.")
                         Button { store.saveApproved() } label: {
                             Label("Save \(n) Photo\(n == 1 ? "" : "s")", systemImage: "square.and.arrow.down")
                                 .font(.headline)
