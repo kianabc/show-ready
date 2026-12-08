@@ -38,7 +38,7 @@ public enum OpenAIError: LocalizedError, Sendable {
             case _ where self.isOutOfCredit:
                 return "Your OpenAI account is out of credit. Click Add Credit, add money, then try again."
             case 401: return "This OpenAI key doesn't work anymore. It may have been deleted. Set up a new one in Settings → API Key. (\(message))"
-            case 403: return "OpenAI wants you to verify your organization before it will edit images. Open Settings → API Key → Set Up Step by Step, step 3. (\(message))"
+            case 403: return "OpenAI wants you to verify your organization before it will edit images. On platform.openai.com go to Settings → Organization → General → Verify Organization (it needs a photo ID). (\(message))"
             case 429: return "OpenAI is busy or limiting requests. Wait a minute and try again. (\(message))"
             case 400 where message.lowercased().contains("does not exist")
                         && message.lowercased().contains("model"):

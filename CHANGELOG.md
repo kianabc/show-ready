@@ -6,7 +6,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 ## [0.9.1] — 2026-12-08
 
 ### Added
-- Step-by-step OpenAI setup: one button per step to create an account, add credit, verify, and create a key, then Paste and Check & Save. Offered on first launch.
+- Simple OpenAI setup in two steps: get an API key (paste it in) and add credit. Offered on first launch. The app is free; no subscription.
 - Add Credit buttons (home screen, edit panel, Settings) open your OpenAI billing page. Running out of credit now says so plainly, with an Add Credit button.
 - Remove Key in Settings → API Key.
 - "Tell the AI" box at the top of the edit panel for anything the switches don't cover, like "make the carpet look lighter". It can change how surfaces look, never the house itself. Photos edited this way are flagged in edit-log.csv.

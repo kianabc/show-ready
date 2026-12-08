@@ -14,70 +14,57 @@ struct OpenAISetupView: View {
     @State private var result: (ok: Bool, text: String)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
                 LogoView(size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Connect to OpenAI").font(.title2.weight(.semibold))
-                    Text("The AI edits run on your own OpenAI account. This takes about 10 minutes, once.")
-                        .foregroundStyle(.secondary)
+                Text("Connect to OpenAI").font(.title2.weight(.semibold))
+            }
+            Text("Show Ready is free. AI edits use credit on your own OpenAI account: you pay only for what you use, about 15¢ a photo. No subscription.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 10) {
+                step(1, "Get an API key", button: "Open OpenAI", url: OpenAILinks.apiKeys)
+                HStack {
+                    SecureField("Paste your key (starts with sk-)", text: $key)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Paste") {
+                        key = (NSPasteboard.general.string(forType: .string) ?? "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                    Button("Save") { Task { await checkAndSave() } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || checking)
+                    if checking { ProgressView().controlSize(.small) }
+                }
+                .padding(.leading, 38)
+                if let r = result {
+                    Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(r.ok ? .green : .orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 38)
                 }
             }
 
-            step(1, "Create a free OpenAI account",
-                 "Sign up with your email or Google account. If you already have one, just sign in.",
-                 button: "Open OpenAI", url: OpenAILinks.signUp)
-            step(2, "Add credit",
-                 "Click \u{201C}Add to credit balance\u{201D} and add $20. That covers about 130 photos at the standard setting. Turn on Auto recharge there too, so you never run out in the middle of a listing.",
-                 button: "Open Billing", url: OpenAILinks.billing)
-            step(3, "Verify your organization",
-                 "OpenAI asks for this before it will edit images. Click \u{201C}Verify Organization\u{201D} and follow the steps (a photo ID). It can take a few minutes to go through.",
-                 button: "Open Verification", url: OpenAILinks.verify)
-            step(4, "Create a key and paste it here",
-                 "Click \u{201C}Create new secret key\u{201D}, name it Show Ready, click Create, then Copy. Come back here and click Paste.",
-                 button: "Open API Keys", url: OpenAILinks.apiKeys)
+            step(2, "Add credit", button: "Add Credit", url: OpenAILinks.billing)
 
             HStack {
-                SecureField("Your key starts with sk-", text: $key)
-                    .textFieldStyle(.roundedBorder)
-                Button("Paste") {
-                    key = (NSPasteboard.general.string(forType: .string) ?? "")
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                Button("Check & Save") { Task { await checkAndSave() } }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || checking)
-                if checking { ProgressView().controlSize(.small) }
-            }
-            if let r = result {
-                Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(r.ok ? .green : .orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack {
-                Text("Your key stays in this Mac's Keychain and is only sent to OpenAI.")
-                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button(store.apiKey.isEmpty ? "Later" : "Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
         }
         .padding(24)
-        .frame(width: 620)
+        .frame(width: 520)
     }
 
-    private func step(_ n: Int, _ title: String, _ detail: String, button: String, url: URL) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+    private func step(_ n: Int, _ title: String, button: String, url: URL) -> some View {
+        HStack(alignment: .center, spacing: 12) {
             Text("\(n)")
                 .font(.headline).foregroundStyle(.white)
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(Color.accentColor))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(detail).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(title).font(.headline)
             Spacer(minLength: 12)
             Button(button) { NSWorkspace.shared.open(url) }
                 .frame(minWidth: 130)
@@ -91,7 +78,7 @@ struct OpenAISetupView: View {
         do {
             try await OpenAIImageClient(apiKey: k).testKey()
             store.apiKey = k
-            result = (true, "Connected. If you haven't added credit yet, do step 2 before editing.")
+            result = (true, "Connected.")
         } catch {
             result = (false, error.localizedDescription)
         }
