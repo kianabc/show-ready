@@ -9,6 +9,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 - Drag photos up and down to set their order ("My order" in the sort menu). Saving keeps that order and names files "01 - Kitchen.jpg", "02 - Living Room.jpg" and so on.
 - Title and description for every photo, above the photo. Every Enhance with AI fills them in, never replacing what you typed. They go into the saved file names and edit-log.csv.
 - The photo list shows the selected AI version as the thumbnail, and a small stack badge with the count on photos that have more than one version to choose from.
+- Stage as same room: select 2 or more photos of one room and group them. Stage the first; Match staging then gives the other angles the same furniture in the same places.
 - Settings: the tab is now "AI Quality" with bigger Low / Medium / High cards. Versions per photo is gone: each Enhance makes one version, and enhancing again adds another.
 - Settings → API Key is one simple section: paste a key (it saves itself), Get API Key, Add Credit, Clear Key, and optional step-by-step instructions.
 - Titles and descriptions are always written on Enhance with AI (titles you typed are kept); the setting is gone.

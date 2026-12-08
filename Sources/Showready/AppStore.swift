@@ -48,6 +48,15 @@ struct PhotoItem: Identifiable {
     var infoByAI = false
     /// Position in the user's drag-to-reorder order; nil sorts after, by name.
     var sortIndex: Int?
+    /// Photos sharing this id are angles of the same room. The first in list
+    /// order is staged first; the others copy its furniture.
+    var roomGroup: String?
+    /// The written staging plan this photo copies (other angles only).
+    var matchPlan: String?
+    /// The plan written from this photo's chosen staged version, and which
+    /// version file it describes, so it is only written again when that changes.
+    var leadPlan: String?
+    var leadPlanSource: URL?
     /// The title if there is one, otherwise the file name.
     var displayTitle: String { title.isEmpty ? name : title }
     /// Index of the first version the user hasn't looked at yet; nil when
@@ -180,6 +189,8 @@ final class AppStore: ObservableObject {
     @Published var creditNeeded = false
     /// Photos whose title and description the AI is writing right now.
     @Published var describing: Set<PhotoItem.ID> = []
+    /// Same-room groups whose staging plan is being written.
+    @Published var planningRooms: Set<String> = []
     @Published var isRunning = false
     @Published var alert: String?
     @Published var pendingBatch: (ids: [PhotoItem.ID], estimate: Double)?
@@ -247,6 +258,10 @@ final class AppStore: ObservableObject {
             var photoDescription: String?
             var infoByAI: Bool?
             var sortIndex: Int?
+            var roomGroup: String?
+            var matchPlan: String?
+            var leadPlan: String?
+            var leadPlanSource: URL?
         }
         var photos: [Photo]
         var listings: [String]
@@ -285,7 +300,8 @@ final class AppStore: ObservableObject {
                     },
                     firstNew: p.firstNew, changeOnlyMarked: p.changeOnlyMarked,
                     title: p.title, photoDescription: p.photoDescription, infoByAI: p.infoByAI,
-                    sortIndex: p.sortIndex)
+                    sortIndex: p.sortIndex, roomGroup: p.roomGroup, matchPlan: p.matchPlan,
+                    leadPlan: p.leadPlan, leadPlanSource: p.leadPlanSource)
             },
             listings: listings,
             currentListing: currentListing,
@@ -328,6 +344,10 @@ final class AppStore: ObservableObject {
             item.photoDescription = p.photoDescription ?? ""
             item.infoByAI = p.infoByAI ?? false
             item.sortIndex = p.sortIndex
+            item.roomGroup = p.roomGroup
+            item.matchPlan = p.matchPlan
+            item.leadPlan = p.leadPlan
+            item.leadPlanSource = p.leadPlanSource
             if !item.results.isEmpty { item.status = .done }
             return item
         }
@@ -854,8 +874,10 @@ final class AppStore: ObservableObject {
         let hasMask = !p.maskStrokes.isEmpty
         // "Change only this area": the AI's result is kept inside the mark only.
         let markedOnly = hasMask && p.changeOnlyMarked
-        let prompt = markedOnly ? PromptBuilder.markedAreaPrompt(for: p.options)
-                                : PromptBuilder.prompt(for: p.options, hasMask: hasMask)
+        // Another angle of a staged room: copy that room's furniture.
+        let plan = (p.roomGroup != nil && p.options.stagingStyle != .none) ? p.matchPlan : nil
+        let prompt = markedOnly ? PromptBuilder.markedAreaPrompt(for: p.options, stagingPlan: plan)
+                                : PromptBuilder.prompt(for: p.options, hasMask: hasMask, stagingPlan: plan)
         let est = estimate(for: p)
         let level = false  // the AI straightens; local leveling is retired
         // One version per click; enhance again for another to choose from.
@@ -1006,6 +1028,100 @@ final class AppStore: ObservableObject {
 
     /// After an AI enhance: (re)write the title and description, unless the
     /// user typed their own. Quick Enhance doesn't call this (it's free).
+    // MARK: Same room, several angles
+
+    /// The photos of a same-room group, in list order; the first is the lead.
+    func roomMembers(_ group: String) -> [PhotoItem] {
+        let shown = listingSections.flatMap(\.items)
+        let inList = shown.filter { $0.roomGroup == group }
+        let rest = photos.filter { $0.roomGroup == group && !inList.map(\.id).contains($0.id) }
+        return inList + rest
+    }
+
+    func roomLead(_ group: String) -> PhotoItem? { roomMembers(group).first }
+
+    func groupAsSameRoom(_ ids: [PhotoItem.ID]) {
+        guard ids.count > 1 else { return }
+        let group = UUID().uuidString
+        for id in ids {
+            guard let i = index(id) else { continue }
+            let old = photos[i].roomGroup
+            photos[i].roomGroup = group
+            photos[i].matchPlan = nil
+            if let old { dissolveIfAlone(old) }
+        }
+    }
+
+    func leaveRoomGroup(_ id: PhotoItem.ID) {
+        guard let i = index(id), let group = photos[i].roomGroup else { return }
+        photos[i].roomGroup = nil
+        photos[i].matchPlan = nil
+        dissolveIfAlone(group)
+    }
+
+    private func dissolveIfAlone(_ group: String) {
+        let left = photos.indices.filter { photos[$0].roomGroup == group }
+        if left.count == 1 {
+            photos[left[0]].roomGroup = nil
+            photos[left[0]].matchPlan = nil
+        }
+    }
+
+    /// The lead's selected version, if it is staged: what the others copy.
+    func stagedLeadVersion(_ group: String) -> EditVersion? {
+        guard let lead = roomLead(group), lead.selectedIndex != nil,
+              let v = lead.chosenVersion, v.staged else { return nil }
+        return v
+    }
+
+    /// Writes down the lead's furniture and where it sits, then stages every
+    /// other angle with exactly that.
+    func matchStaging(_ group: String) {
+        guard !apiKey.isEmpty else { showSetup = true; return }
+        guard let lead = roomLead(group), let version = stagedLeadVersion(group) else {
+            alert = "Stage the first photo of this room and select the version you like. The other angles copy that one."
+            return
+        }
+        let others = roomMembers(group).dropFirst().map(\.id)
+        guard !others.isEmpty else { return }
+        let leadID = lead.id
+        let cached = lead.leadPlanSource == version.url ? lead.leadPlan : nil
+        let key = apiKey, preferred = settings.describeModel
+        planningRooms.insert(group)
+        Task {
+            defer { planningRooms.remove(group) }
+            var plan = cached
+            if plan == nil {
+                do {
+                    let url = version.url
+                    let (text, model) = try await Task.detached(priority: .userInitiated) { () -> (String, String) in
+                        let img = ImageTools.scaled(try ImageTools.loadCI(url), longEdge: 1536)
+                        let jpeg = try ImageTools.jpeg(img, quality: 0.85)
+                        return try await PhotoDescriber(apiKey: key).stagingPlan(jpeg: jpeg, preferred: preferred)
+                    }.value
+                    if settings.describeModel != model { settings.describeModel = model }
+                    plan = text
+                    if let i = index(leadID) {
+                        photos[i].leadPlan = text
+                        photos[i].leadPlanSource = url
+                    }
+                } catch {
+                    if (error as? OpenAIError)?.isOutOfCredit == true { creditNeeded = true }
+                    else { alert = "Couldn't read the staging in the first photo: \(error.localizedDescription)" }
+                    return
+                }
+            }
+            guard let plan, let lead = photos.first(where: { $0.id == leadID }) else { return }
+            for id in others {
+                guard let i = index(id) else { continue }
+                photos[i].options.staging = lead.options.staging
+                photos[i].options.stagingRequest = lead.options.stagingRequest
+                photos[i].matchPlan = plan
+            }
+            requestRun(others)
+        }
+    }
+
     func autoDescribeIfNeeded(_ id: PhotoItem.ID) {
         guard autoDescribe, !apiKey.isEmpty, let i = index(id),
               photos[i].title.isEmpty || photos[i].infoByAI, !describing.contains(id) else { return }

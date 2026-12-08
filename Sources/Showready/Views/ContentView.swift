@@ -235,6 +235,11 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(p.displayTitle).lineLimit(1)
+                        if p.roomGroup != nil {
+                            Image(systemName: "rectangle.on.rectangle")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .help("One of several angles of the same room")
+                        }
                         if p.hasNewVersions {
                             Text("NEW").font(.caption2.bold()).foregroundStyle(.white)
                                 .padding(.horizontal, 5).padding(.vertical, 1)

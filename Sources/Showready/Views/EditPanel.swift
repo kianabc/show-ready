@@ -16,6 +16,7 @@ struct EditPanel: View {
                 set: { new in if let i = store.index(id) { store.photos[i].options = new } })
             Form {
                 header(current)
+                if let group = current.roomGroup { roomSection(current, group: group) }
                 if current.changeOnlyMarked && !current.maskStrokes.isEmpty {
                     Section {
                         Label("Only the area you marked will change, following Tell the AI. The rest of the photo stays exactly as it is, and the switches below are skipped.",
@@ -59,6 +60,8 @@ struct EditPanel: View {
         let changed = store.editsDifferFromDefault(p)
         let othersDiffer = store.othersOfKindDiffer(p)
         let multi = store.selection.count > 1
+        let groups = Set(store.photos.filter { store.selection.contains($0.id) }.map(\.roomGroup))
+        let allOneRoom = groups.count == 1 && groups.first! != nil
         if changed || othersDiffer || multi || defaultsSaved {
             VStack(spacing: 6) {
                 if defaultsSaved {
@@ -66,6 +69,12 @@ struct EditPanel: View {
                         .foregroundStyle(.green)
                         .frame(maxWidth: .infinity, minHeight: 28)
                 } else {
+                    if multi && !allOneRoom {
+                        wideButton("Stage as same room (\(store.selection.count) photos)", icon: "rectangle.on.rectangle") {
+                            store.groupAsSameRoom(store.selectedIDs)
+                        }
+                        .help("These photos show one room from different angles. Stage the first, then the others copy its furniture and where it sits.")
+                    }
                     if multi {
                         wideButton("Copy to \(store.selection.count) selected", icon: "square.on.square") {
                             store.applyOptionsToSelection(from: p.id)
@@ -88,6 +97,45 @@ struct EditPanel: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Shown on photos that are angles of one room.
+    @ViewBuilder private func roomSection(_ p: PhotoItem, group: String) -> some View {
+        let members = store.roomMembers(group)
+        let lead = members.first
+        let isLead = lead?.id == p.id
+        let others = members.count - 1
+        let ready = store.stagedLeadVersion(group) != nil
+        let planning = store.planningRooms.contains(group)
+        Section("Same room, \(members.count) angles") {
+            if isLead {
+                Text(ready
+                     ? "The other \(others == 1 ? "angle copies" : "\(others) angles copy") the furniture in the version you selected here."
+                     : "Stage this photo first and select the version you like. Then the other \(others == 1 ? "angle copies" : "\(others) angles copy") its furniture and where it sits.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(ready
+                     ? "Copies the furniture from \(lead?.displayTitle ?? "the first photo"), placed the same way from this angle."
+                     : "Stage \(lead?.displayTitle ?? "the first photo of this room") first and select a version. This photo then copies its furniture.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button {
+                store.matchStaging(group)
+            } label: {
+                HStack {
+                    if planning { ProgressView().controlSize(.small) }
+                    Text(planning ? "Reading the furniture…" : "Match staging in \(others == 1 ? "the other angle" : "\(others) other angles")")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!ready || planning || store.isRunning)
+            Button("Not the same room") { store.leaveRoomGroup(p.id) }
+                .buttonStyle(.link)
+                .font(.callout)
         }
     }
 

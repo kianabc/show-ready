@@ -42,9 +42,12 @@ public enum PromptBuilder {
     /// Staging is strictly additive in both rooms and yards: furnishings go
     /// into the photo and the building is untouchable. The agent's own words
     /// pick what to add; the style only sets the look.
-    static func stagingInstructions(_ o: EditOptions) -> String {
+    static func stagingInstructions(_ o: EditOptions, plan: String? = nil) -> String {
         let realism = stagingRealism
         let request = o.stagingRequest.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let plan = plan?.trimmingCharacters(in: .whitespacesAndNewlines), !plan.isEmpty {
+            return matchedStaging(o, plan: plan)
+        }
         if o.kind == .interior {
             let what = request.isEmpty
                 ? "furniture and decor appropriate to the room's function (a bedroom gets a bed, a living room a sofa, and so on)"
@@ -73,11 +76,28 @@ public enum PromptBuilder {
         """
     }
 
+    /// Staging for another angle of a room that was already staged: the same
+    /// pieces in the same places, worked out from the room's fixed features.
+    static func matchedStaging(_ o: EditOptions, plan: String) -> String {
+        let space = o.kind == .interior ? "room" : "outdoor space"
+        return """
+        - Virtually stage this \(space) by ADDING furniture into this exact photograph. It is the SAME \(space.uppercased()) as another photo that was already staged, seen from a different viewpoint. Stage it with exactly the same pieces in the same places, so the two photos clearly show one \(space).
+          STAGING PLAN (written from the other photo):
+          \(plan)
+          - First find the permanent features the plan names (walls, windows, doors, closet, fireplace and so on) in this photo. The camera is somewhere else, so left and right may be swapped and the view turned.
+          - Put each piece against the same wall, window, door or feature as in the plan, at the same distance from corners and openings, facing the same way.
+          - Use exactly these pieces, with the same size, shape, color, material and details. Add nothing that is not in the plan.
+          - Show only pieces whose spot is inside this view. A piece whose wall or spot is outside this photo, or behind the camera, must not appear; a piece partly in view is cut off by the edge of the frame. If you cannot find the feature a piece belongs against, leave that piece out rather than guess.
+          - The \(space) itself is untouchable: every wall, window, door, opening, floor, ceiling, fixture and piece of trim stays exactly as photographed, at the same size and shape. Never block a door, doorway or walkway. Do not move, remove or replace anything already there. Only add.
+          - Added pieces are correctly scaled and grounded with natural shadows, and match the light, color temperature, sharpness and grain of this photo.
+        """
+    }
+
     /// Prompt for "change only the marked area": the agent's own request (and
     /// staging, if on) applied inside the mask, nothing else. The app pastes
     /// the result back over the original outside the mask, so the rest of the
     /// photo cannot change; this prompt only has to get the inside right.
-    public static func markedAreaPrompt(for o: EditOptions) -> String {
+    public static func markedAreaPrompt(for o: EditOptions, stagingPlan: String? = nil) -> String {
         let custom = o.customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
         var lines: [String] = []
         lines.append("Edit only the area of this \(o.kind == .interior ? "interior" : "exterior") real estate photo that is marked by the transparent part of the mask. Leave every pixel outside the marked area exactly as it is.")
@@ -91,7 +111,7 @@ public enum PromptBuilder {
             lines.append("Clean it up so it looks fresh and well kept, without changing what it is, its color or its material.")
         }
         if o.stagingStyle != .none {
-            lines.append(stagingInstructions(o))
+            lines.append(stagingInstructions(o, plan: stagingPlan))
         }
         lines.append("")
         lines.append("Keep the same surface, texture, pattern, shape and position inside the marked area unless the request above changes them. Match the lighting, shadows, perspective and grain of the rest of the photo so the edit blends in invisibly at the edges.")
@@ -100,7 +120,7 @@ public enum PromptBuilder {
         return lines.joined(separator: "\n")
     }
 
-    public static func prompt(for o: EditOptions, hasMask: Bool = false) -> String {
+    public static func prompt(for o: EditOptions, hasMask: Bool = false, stagingPlan: String? = nil) -> String {
         var lines: [String] = []
         lines.append("Edit this \(o.kind == .interior ? "interior" : "exterior") real estate photo so it looks professionally photographed and edited for an MLS listing.")
         lines.append("This is a retouching job on the exact photograph provided, never a redesign: the same property, from the same angle, with every permanent feature in the same place. Change only what the edits below ask for.")
@@ -197,7 +217,7 @@ public enum PromptBuilder {
         }
 
         if o.stagingStyle != .none {
-            lines.append(stagingInstructions(o))
+            lines.append(stagingInstructions(o, plan: stagingPlan))
         }
 
         if hasMask {
