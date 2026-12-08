@@ -6,7 +6,6 @@ import ShowreadyCore
 struct ContentView: View {
     @EnvironmentObject var store: AppStore
     @State private var showInspector = true
-    @State private var dropTargeted = false
 
     var body: some View {
         Group {
@@ -45,6 +44,7 @@ struct ContentView: View {
     private var projectView: some View {
         NavigationSplitView {
             LibraryView()
+                .photoDropTarget(store)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 420)
         } detail: {
             Group {
@@ -54,7 +54,7 @@ struct ContentView: View {
                         get: { store.photos.first { $0.id == id } ?? current },
                         set: { new in if let i = store.index(id) { store.photos[i] = new } }))
                         .id(id)
-                } else if store.photos.isEmpty {
+                } else if store.visiblePhotos.isEmpty {
                     EmptyStateView()
                 } else if store.selection.isEmpty {
                     VStack(spacing: 14) {
@@ -70,20 +70,17 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            // Each split-view column is its own AppKit view and takes drags
+            // itself, so every column gets the drop handler, not the container.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .photoDropTarget(store)
             .inspector(isPresented: $showInspector) {
                 EditPanel()
+                    .photoDropTarget(store)
                     .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
             }
         }
         .toolbar { toolbar }
-        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-            DroppedFiles.collect(providers) { store.importURLs($0) }
-        }
-        .overlay {
-            if dropTargeted {
-                DropHighlight(text: "Drop photos to add them to \(store.currentListing.map { $0.isEmpty ? "Unsorted" : $0 } ?? "this project")")
-            }
-        }
         .confirmationDialog("Run this batch?",
                             isPresented: Binding(get: { store.pendingBatch != nil }, set: { if !$0 { store.pendingBatch = nil } })) {
             if let b = store.pendingBatch {
@@ -309,6 +306,29 @@ enum DroppedFiles {
         }
         return true
     }
+}
+
+/// Accepts photos dropped into the open project, with a highlight while
+/// files are dragged over it.
+private struct PhotoDropTarget: ViewModifier {
+    @ObservedObject var store: AppStore
+    @State private var targeted = false
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+                DroppedFiles.collect(providers) { store.importURLs($0) }
+            }
+            .overlay {
+                if targeted {
+                    DropHighlight(text: "Add to \(store.currentListing.map { $0.isEmpty ? "Unsorted" : $0 } ?? "this project")")
+                }
+            }
+    }
+}
+
+extension View {
+    func photoDropTarget(_ store: AppStore) -> some View { modifier(PhotoDropTarget(store: store)) }
 }
 
 /// The blue outline shown while files are dragged over a drop area.
