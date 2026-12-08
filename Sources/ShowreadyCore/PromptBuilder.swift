@@ -31,7 +31,7 @@ public enum PromptBuilder {
             ? "every wall and where it stands, the room's shape and size, ceiling height and shape, beams and soffits, every window, door, doorway and opening, closets, stairs and railings, flooring, cabinets, countertops, built-ins, light fixtures, outlets, switches and vents"
             : "the roofline, every wall, window, door, garage door, step, porch, post, railing, gutter and downspout, the siding and trim, the driveway, walkways, fences, retaining walls, planting beds, trees, the lot's shape and size, utility lines and poles, and neighboring houses"
         return """
-        STRUCTURE LOCK (overrides everything else in this request): under no circumstances change the structure of the \(kind == .interior ? "home" : "house or property"). That means \(specifics) all stay exactly as photographed: same position, size, shape, count, material and color\(agentToneRequests ? " (the one exception: where the agent's own requests below ask for it, the color, brightness or tone of an existing surface may change, such as lighter carpet or warmer wood floors; it stays the same surface, material, texture, shape and position)" : ""). Nothing may be added to, moved on, removed from or redesigned in the building itself. Only loose, movable items that are not attached to the building may be removed, and only when an edit below asks for it.
+        STRUCTURE LOCK (overrides everything else in this request): under no circumstances change the structure of the \(kind == .interior ? "home" : "house or property"). That means \(specifics) all stay exactly as photographed: same position, size, shape, count, material and color\(agentToneRequests ? " (the one exception: a surface that the agent's own requests below name explicitly may change in color, brightness or tone. Only that named surface; it stays the same surface, material, texture, shape and position. Every surface not named keeps its exact color, including other flooring in the same photo: where carpet meets wood, vinyl plank (LVP) or tile, each is a separate surface)" : ""). Nothing may be added to, moved on, removed from or redesigned in the building itself. Only loose, movable items that are not attached to the building may be removed, and only when an edit below asks for it.
         """
     }
 
@@ -78,7 +78,7 @@ public enum PromptBuilder {
 
         if o.colorAndExposure {
             let whites = o.kind == .interior ? "white walls and ceilings should be clean neutral white" : "white trim and siding should be clean neutral white"
-            lines.append("- Professional color and exposure: balanced bright exposure, recover blown highlights and dark shadows, neutral white balance (\(whites), no yellow or blue cast), natural contrast, light noise reduction and gentle sharpening.")
+            lines.append("- Professional color and exposure: balanced bright exposure, recover blown highlights and dark shadows, neutral white balance (\(whites), no yellow or blue cast), natural contrast, light noise reduction and gentle sharpening. Correct the light, not the materials: floors, cabinets, countertops, walls and other finishes keep their real colors.")
         }
         if o.lensCorrection {
             lines.append("- Correct lens problems only: remove fisheye and barrel or pincushion distortion so straight lines are straight, remove vignetting and chromatic aberration. Do not widen or narrow the view.")
@@ -172,7 +172,7 @@ public enum PromptBuilder {
 
         if !custom.isEmpty {
             lines.append("")
-            lines.append("THE AGENT'S OWN REQUESTS (do these, as well as the edits above. They may change the look of what is already in the photo: color, brightness, tone, cleanliness. Skip any part that would add, remove, move or reshape part of the building):")
+            lines.append("THE AGENT'S OWN REQUESTS (do these, as well as the edits above. They may change the look of what is already in the photo: color, brightness, tone, cleanliness. Change only the things these requests name; everything they do not name keeps its exact color and look. Skip any part that would add, remove, move or reshape part of the building):")
             lines.append(custom)
         }
 

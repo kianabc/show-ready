@@ -14,6 +14,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 - "Tell the AI" box at the top of the edit panel for anything the switches don't cover, like "make the carpet look lighter". It can change how surfaces look, never the house itself. Photos edited this way are flagged in edit-log.csv.
 
 ### Fixed
+- Asking the AI to change one surface (like the carpet) could recolor other floors too. Only the named surface changes now, and color correction no longer shifts the color of floors or cabinets.
 - Project cards on the home screen no longer run into each other when a cover photo is wide; every card is the same size.
 - Closing the window and then clicking the Dock icon left the app with no window. The window now comes back.
 

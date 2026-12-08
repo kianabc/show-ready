@@ -5,12 +5,15 @@ final class AgentInstructionsTests: XCTestCase {
     func testToneRequestsAllowedOnlyWithInstructions() {
         var o = EditOptions()
         o.kind = .interior
-        XCTAssertFalse(PromptBuilder.prompt(for: o, hasMask: false).contains("lighter carpet"))
+        XCTAssertFalse(PromptBuilder.prompt(for: o, hasMask: false).contains("Only that named surface"))
         o.customInstructions = "make the carpet look lighter"
         let p = PromptBuilder.prompt(for: o, hasMask: false)
         XCTAssertTrue(p.contains("THE AGENT'S OWN REQUESTS"))
         XCTAssertTrue(p.contains("make the carpet look lighter"))
-        XCTAssertTrue(p.contains("lighter carpet"))
+        XCTAssertTrue(p.contains("Only that named surface"))
+        XCTAssertTrue(p.contains("Change only the things these requests name"))
+        // No example that invites recoloring other floors.
+        XCTAssertFalse(p.contains("warmer wood floors"))
         XCTAssertTrue(p.contains("STRUCTURE LOCK"))
     }
 
