@@ -22,6 +22,7 @@ struct CompareView: View {
     @State private var currentStroke: [CGPoint] = []
     @State private var keyMonitor: Any?
     @State private var confirmDeleteVersion = false
+    @State private var change = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,6 +61,13 @@ struct CompareView: View {
                 }
                 .contentShape(Rectangle())
                 .gesture(mode == .mark ? paintGesture(rect) : nil)
+                .overlay(alignment: .bottom) {
+                    if photo.viewedVersion != nil && mode != .mark {
+                        changeBar
+                            .frame(maxWidth: min(640, max(rect.width - 32, 280)))
+                            .padding(.bottom, max(geo.size.height - rect.maxY, 0) + 16)
+                    }
+                }
             }
             if photo.viewedVersion?.structureSuspect == true {
                 Label("This version looks structurally different from the original. The AI may have redrawn parts of the building — compare carefully and re-run or discard it.",
@@ -119,6 +127,39 @@ struct CompareView: View {
     }
 
     private var showEditedOnly: Bool { mode == .edited }
+
+    /// Floats over the photo: one change to the version on screen, starting
+    /// from it as it is. The result becomes a new version.
+    private var changeBar: some View {
+        let n = photo.viewing + 1
+        let empty = change.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let submit = {
+            guard !empty, !store.isRunning else { return }
+            store.revise(photo.id, version: photo.viewing, request: change)
+            change = ""
+        }
+        return HStack(alignment: .bottom, spacing: 8) {
+            Image(systemName: "wand.and.sparkles")
+                .foregroundStyle(.secondary)
+                .padding(.bottom, 5)
+            TextField("", text: $change,
+                      prompt: Text("Change version \(n)… e.g. add a sofa facing the TV"), axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(1...4)
+                .padding(.vertical, 5)
+                .onSubmit(submit)
+            Button(action: submit) {
+                Text("Change").fontWeight(.semibold).padding(.horizontal, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(empty || store.isRunning)
+            .help("Starts from version \(n) as it is and makes only this change. About \(store.estimate(for: photo).dollars.dollarString). The result is added as a new version.")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.primary.opacity(0.12)))
+        .shadow(color: .black.opacity(0.25), radius: 10, y: 3)
+    }
 
     private var controls: some View {
         HStack {
