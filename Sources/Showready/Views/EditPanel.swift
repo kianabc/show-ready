@@ -50,8 +50,9 @@ struct EditPanel: View {
     @ViewBuilder private func presetLinks(_ p: PhotoItem) -> some View {
         let kind = p.options.kind.label.lowercased()
         let changed = store.editsDifferFromDefault(p)
+        let othersDiffer = store.othersOfKindDiffer(p)
         let multi = store.selection.count > 1
-        if changed || multi || defaultsSaved {
+        if changed || othersDiffer || multi || defaultsSaved {
             VStack(spacing: 6) {
                 if defaultsSaved {
                     Label("Saved as your default", systemImage: "checkmark.circle.fill")
@@ -64,11 +65,13 @@ struct EditPanel: View {
                         }
                         .help("Gives the other selected \(kind) photos these same edits.")
                     }
-                    if changed {
+                    if othersDiffer {
                         wideButton("Apply to all \(kind)s", icon: "square.stack.3d.up") {
                             store.applyOptionsToAll(from: p.id)
                         }
                         .help("Gives every \(kind) photo in this project these same edits.")
+                    }
+                    if changed {
                         wideButton("Save as default", icon: "bookmark") {
                             store.saveDefaultOptions(from: p.id)
                             defaultsSaved = true

@@ -366,6 +366,19 @@ final class AppStore: ObservableObject {
     /// Photo-specific instructions don't count, and unset optional fields
     /// compare equal to their off/empty values.
     func editsDifferFromDefault(_ p: PhotoItem) -> Bool {
+        Self.normalized(p.options) != Self.normalized(defaultOptions(for: p.options.kind))
+    }
+
+    /// True while some other photo of the same kind in the project in view
+    /// has different edits, i.e. "Apply to all" would still change something.
+    func othersOfKindDiffer(_ p: PhotoItem) -> Bool {
+        let mine = Self.normalized(p.options)
+        return visiblePhotos.contains {
+            $0.id != p.id && $0.options.kind == p.options.kind && Self.normalized($0.options) != mine
+        }
+    }
+
+    private static func normalized(_ o: EditOptions) -> EditOptions {
         func norm(_ o: EditOptions) -> EditOptions {
             var o = o
             o.customInstructions = ""
@@ -374,7 +387,7 @@ final class AppStore: ObservableObject {
             o.stagingNotes = notes.isEmpty ? nil : notes
             return o
         }
-        return norm(p.options) != norm(defaultOptions(for: p.options.kind))
+        return norm(o)
     }
 
     /// Saves one photo's options as the preset for new photos of that kind.
@@ -390,7 +403,10 @@ final class AppStore: ObservableObject {
     /// keeping each photo's own custom instructions.
     func applyOptionsToAll(from id: PhotoItem.ID) {
         guard let src = photos.first(where: { $0.id == id }) else { return }
-        for i in photos.indices where photos[i].options.kind == src.options.kind && photos[i].id != id {
+        // Only the project in view: other listings keep their own edits.
+        let inView = Set(visiblePhotos.map(\.id))
+        for i in photos.indices where photos[i].options.kind == src.options.kind && photos[i].id != id
+            && inView.contains(photos[i].id) {
             var o = src.options
             o.customInstructions = photos[i].options.customInstructions
             photos[i].options = o
