@@ -3,6 +3,11 @@
 All notable changes to Showready. One section per release, newest first.
 Versions follow semantic versioning: patch for fixes, minor for features.
 
+## [0.9.1] — 2026-12-08
+
+### Fixed
+- Closing the window and then clicking the Dock icon left the app with no window. The window now comes back.
+
 ## [0.9.0] — 2026-12-08
 
 ### Added
