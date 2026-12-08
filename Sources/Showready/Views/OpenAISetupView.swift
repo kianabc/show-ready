@@ -25,8 +25,10 @@ struct OpenAISetupView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: 10) {
-                step(1, "Get an API key", button: "Get API Key", url: OpenAILinks.apiKeys)
+            // Two separate cards so the two stages read as two stages.
+            card {
+                step(1, "Get an API key", detail: "Make a key on OpenAI, copy it, and paste it here.",
+                     button: "Get API Key", url: OpenAILinks.apiKeys)
                 HStack {
                     SecureField("Paste your key (starts with sk-)", text: $key)
                         .textFieldStyle(.roundedBorder)
@@ -48,41 +50,61 @@ struct OpenAISetupView: View {
                         .padding(.leading, 38)
                 }
             }
+            card {
+                step(2, "Add credit", detail: "$10 covers about 300 photos at Low quality.",
+                     button: "Add Credit", url: OpenAILinks.billing)
+            }
 
-            step(2, "Add credit", button: "Add Credit", url: OpenAILinks.billing)
+            HStack(spacing: 8) {
+                Image(systemName: "wand.and.stars").foregroundStyle(Color.accentColor)
+                Text("No key yet? **Quick Enhance** works free on this Mac: brightens, balances color and sharpens.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.callout)
 
-            Divider()
-            HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "wand.and.stars")
-                    .font(.title2).foregroundStyle(Color.accentColor)
-                    .frame(width: 26)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Or start free with Quick Enhance").font(.headline)
-                    Text("Brightens, balances color and sharpens on this Mac. No API key, no cost.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
+            // Closing the window is its own thing, centered at the bottom,
+            // away from the key controls.
+            Group {
                 if store.apiKey.isEmpty {
-                    Button("Use Quick Enhance") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
+                    Button { dismiss() } label: {
+                        Text("Skip for Now").frame(minWidth: 160)
+                    }
+                    .controlSize(.large)
                 } else {
-                    Button("Done") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
+                    Button { dismiss() } label: {
+                        Text("Done").frame(minWidth: 160)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
                 }
             }
+            .keyboardShortcut(.cancelAction)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
         }
         .padding(24)
         .frame(width: 600)
     }
 
-    private func step(_ n: Int, _ title: String, button: String, url: URL) -> some View {
+    private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) { content() }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.1)))
+    }
+
+    private func step(_ n: Int, _ title: String, detail: String, button: String, url: URL) -> some View {
         HStack(alignment: .center, spacing: 12) {
             Text("\(n)")
                 .font(.headline).foregroundStyle(.white)
                 .frame(width: 26, height: 26)
                 .background(Circle().fill(Color.accentColor))
-            Text(title).font(.headline)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+            }
             Spacer(minLength: 12)
             Button(button) { NSWorkspace.shared.open(url) }
                 .frame(minWidth: 130)
