@@ -7,7 +7,7 @@ struct EditPanel: View {
     @EnvironmentObject var store: AppStore
     @State private var defaultsSaved = false
 
-    private var primaryID: PhotoItem.ID? { store.selectedIDs.first }
+    private var primaryID: PhotoItem.ID? { store.singleFocus ?? store.selectedIDs.first }
 
     var body: some View {
         if let id = primaryID, let current = store.photos.first(where: { $0.id == id }) {
@@ -59,7 +59,7 @@ struct EditPanel: View {
         let kind = p.options.kind.label.lowercased()
         let changed = store.editsDifferFromDefault(p)
         let othersDiffer = store.othersOfKindDiffer(p)
-        let multi = store.selection.count > 1
+        let multi = store.selection.count > 1 && store.singleFocus == nil
         let groups = Set(store.photos.filter { store.selection.contains($0.id) }.map(\.roomGroup))
         let allOneRoom = groups.count == 1 && groups.first! != nil
         if changed || othersDiffer || multi || defaultsSaved {
@@ -152,14 +152,14 @@ struct EditPanel: View {
         let e = store.estimate(for: p)
         let selected = store.selectedIDs
         return Section("Cost") {
-            if let group = p.roomGroup, selected.count == 1 {
+            if let group = p.roomGroup, store.singleFocus != nil {
                 let room = store.roomScope(p.id)
                 LabeledContent("This room (\(room.count) photos)", value: "≈ \(store.estimate(ids: room).dollarString)")
                     .help("Plus about 1¢ to read the furniture in \(store.roomLead(group)?.displayTitle ?? "the first photo") when staging.")
             } else {
                 LabeledContent("This photo", value: "≈ \(e.dollars.dollarString)")
             }
-            if selected.count > 1 {
+            if selected.count > 1 && store.singleFocus == nil {
                 LabeledContent("\(selected.count) selected", value: "≈ \(store.estimate(ids: selected).dollarString)")
             }
             // Model, quality, output size and how the estimate is made live in
@@ -172,7 +172,7 @@ struct EditPanel: View {
 
     private func actions(_ p: PhotoItem) -> some View {
         // A photo in a room acts for the whole room.
-        let group = store.selection.count == 1 ? p.roomGroup : nil
+        let group = store.singleFocus != nil ? p.roomGroup : nil
         let ids = group != nil ? store.roomScope(p.id) : store.selectedIDs
         let est = store.estimate(ids: ids)
         let planning = group.map { store.planningRooms.contains($0) } ?? false

@@ -177,7 +177,45 @@ enum PhotoSort: String, CaseIterable {
 @MainActor
 final class AppStore: ObservableObject {
     @Published var photos: [PhotoItem] = [] { didSet { scheduleLibrarySave() } }
-    @Published var selection: Set<PhotoItem.ID> = [] { didSet { scheduleLibrarySave() } }
+    @Published var selection: Set<PhotoItem.ID> = [] {
+        didSet { selectWholeRooms(from: oldValue); scheduleLibrarySave() }
+    }
+    /// The photo last clicked; when a whole room is selected, the angle on screen.
+    @Published var focusedID: PhotoItem.ID?
+
+    /// Angles of one room are selected together: picking one picks all, and
+    /// unpicking one unpicks the room.
+    private func selectWholeRooms(from old: Set<PhotoItem.ID>) {
+        let added = selection.subtracting(old)
+        let removed = old.subtracting(selection)
+        // A plain click leaves exactly one photo selected: that is the angle
+        // to show, even if its room was already selected.
+        let plainClick = selection.count == 1
+        if plainClick { focusedID = selection.first }
+        else if let clicked = added.first(where: { _ in true }) { focusedID = clicked }
+        var next = selection
+        // Cmd-clicking one angle off unpicks its whole room.
+        for id in removed where !plainClick {
+            guard let g = photos.first(where: { $0.id == id })?.roomGroup else { continue }
+            for p in photos where p.roomGroup == g && !added.contains(p.id) { next.remove(p.id) }
+        }
+        for p in photos where next.contains(p.id) {
+            guard let g = p.roomGroup else { continue }
+            for q in photos where q.roomGroup == g { next.insert(q.id) }
+        }
+        if next != selection { selection = next }
+        if let f = focusedID, !selection.contains(f) { focusedID = nil }
+    }
+
+    /// The one photo to show and edit: the only one selected, or the clicked
+    /// angle when the selection is exactly one room. Nil for a real multi-selection.
+    var singleFocus: PhotoItem.ID? {
+        if selection.count == 1 { return selection.first }
+        let picked = photos.filter { selection.contains($0.id) }
+        guard let g = picked.first?.roomGroup, picked.allSatisfy({ $0.roomGroup == g }) else { return nil }
+        if let f = focusedID, selection.contains(f) { return f }
+        return roomLead(g)?.id
+    }
     @Published var settings: AppSettings { didSet { save(settings, "settings") } }
     @Published var models: [ImageModel] { didSet { save(models, "models") } }
     @Published var calibration: Calibration { didSet { save(calibration, "calibration") } }
@@ -675,7 +713,7 @@ final class AppStore: ObservableObject {
     func stepSelection(_ delta: Int) {
         let order = listingSections.flatMap(\.items).map(\.id)
         guard !order.isEmpty else { return }
-        guard let current = selection.first, let idx = order.firstIndex(of: current) else {
+        guard let current = singleFocus ?? selection.first, let idx = order.firstIndex(of: current) else {
             selection = [delta > 0 ? order.first! : order.last!]
             return
         }
@@ -1057,6 +1095,7 @@ final class AppStore: ObservableObject {
             if let shared { photos[i].options = shared }
             if let old { dissolveIfAlone(old) }
         }
+        selection = selection.union(members)
         // Keep the angles next to each other, right after the lead.
         if let lead = members.first, let at = order.firstIndex(of: lead) {
             var arranged = order.filter { !members.contains($0) || $0 == lead }

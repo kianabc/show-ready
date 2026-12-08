@@ -47,7 +47,7 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 420)
         } detail: {
             Group {
-                if let id = store.selection.first, store.selection.count == 1,
+                if let id = store.singleFocus,
                    let current = store.photos.first(where: { $0.id == id }) {
                     CompareView(photo: Binding(
                         get: { store.photos.first { $0.id == id } ?? current },
@@ -245,6 +245,11 @@ struct LibraryView: View {
                             Image(systemName: "rectangle.on.rectangle")
                                 .font(.caption).foregroundStyle(.secondary)
                                 .help("One of several angles of the same room")
+                            // The room is selected as a whole; this marks the angle on screen.
+                            if store.selection.count > 1 && store.singleFocus == p.id {
+                                Image(systemName: "eye.fill").font(.caption)
+                                    .help("The angle on screen. Click another angle to see it.")
+                            }
                         }
                         if p.hasNewVersions {
                             Text("NEW").font(.caption2.bold()).foregroundStyle(.white)
