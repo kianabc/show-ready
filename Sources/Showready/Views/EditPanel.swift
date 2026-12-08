@@ -235,12 +235,18 @@ struct LabeledBox: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let title { Text(title) }
+            // Plain style with a drawn border: the rounded-border style on
+            // macOS scrolls inside one line instead of growing as you type.
             TextField("", text: $text, prompt: Text(placeholder), axis: .vertical)
                 .labelsHidden()
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .multilineTextAlignment(.leading)
-                .lineLimit(3...6)
+                .lineLimit(1...12)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 7).padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.18)))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
