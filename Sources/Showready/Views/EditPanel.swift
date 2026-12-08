@@ -41,8 +41,13 @@ struct EditPanel: View {
                 ForEach(PhotoKind.allCases) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
-            // Only offered once something differs from the saved default, or
-            // when there are other selected photos to copy to.
+        }
+    }
+
+    /// Apply to all / Save as default, shown above the edit buttons only once
+    /// something differs from the saved default, or when there are other
+    /// selected photos to copy to.
+    @ViewBuilder private func presetLinks(_ p: PhotoItem) -> some View {
             let kind = p.options.kind.label.lowercased()
             let changed = store.editsDifferFromDefault(p)
             let multi = store.selection.count > 1
@@ -69,12 +74,11 @@ struct EditPanel: View {
                             .help("New \(kind) photos you import will start with these settings.")
                         }
                     }
-                    Spacer(minLength: 0)
                 }
+                .frame(maxWidth: .infinity)
                 .buttonStyle(.link)
                 .font(.callout)
             }
-        }
     }
 
     private func costSection(_ p: PhotoItem) -> some View {
@@ -97,6 +101,7 @@ struct EditPanel: View {
         let ids = store.selectedIDs
         let est = store.estimate(ids: ids)
         return VStack(spacing: 8) {
+            presetLinks(p)
             // Two square tiles: free Quick Enhance on the left, the AI edit
             // on the right in blue.
             let hasKey = !store.apiKey.isEmpty
