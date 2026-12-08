@@ -88,21 +88,21 @@ struct EditPanel: View {
                       systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
-            // Two square tiles side by side. Without a key the free Quick
-            // Enhance is the highlighted one and the AI tile leads to setup.
+            // Two square tiles: free Quick Enhance on the left, the AI edit
+            // on the right in blue.
             let hasKey = !store.apiKey.isEmpty
             HStack(spacing: 10) {
-                ActionTile(icon: "sparkles",
-                           title: ids.count > 1 ? "Edit \(ids.count) with AI" : "Edit with AI",
-                           subtitle: hasKey ? "≈ \(est.dollarString)" : "Connect OpenAI",
-                           highlighted: hasKey) { store.requestRun(ids) }
-                    .disabled(store.isRunning || ids.isEmpty)
                 ActionTile(icon: "wand.and.stars",
                            title: ids.count > 1 ? "Quick Enhance \(ids.count)" : "Quick Enhance",
                            subtitle: "Free, no API key",
-                           highlighted: !hasKey) { store.quickEnhance(ids) }
+                           highlighted: false) { store.quickEnhance(ids) }
                     .disabled(ids.isEmpty)
                     .help("Brightens, balances color and sharpens, right on this Mac. No API key, no cost.")
+                ActionTile(icon: "sparkles",
+                           title: ids.count > 1 ? "Enhance \(ids.count) with AI" : "Enhance with AI",
+                           subtitle: hasKey ? "≈ \(est.dollarString)" : "Connect OpenAI",
+                           highlighted: true) { store.requestRun(ids) }
+                    .disabled(store.isRunning || ids.isEmpty)
             }
         }
         .padding(12)
@@ -132,7 +132,7 @@ private struct ActionTile: View {
             .foregroundStyle(highlighted ? Color.white : Color.primary)
             .frame(maxWidth: .infinity, minHeight: 96)
             .background(RoundedRectangle(cornerRadius: 12)
-                .fill(highlighted ? Color.accentColor : Color.primary.opacity(hovering ? 0.12 : 0.07)))
+                .fill(highlighted ? Color.blue : Color.primary.opacity(hovering ? 0.12 : 0.07)))
             .overlay(RoundedRectangle(cornerRadius: 12)
                 .strokeBorder(Color.primary.opacity(highlighted ? 0 : 0.12)))
             .brightness(highlighted && hovering ? 0.06 : 0)

@@ -6,7 +6,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 ## [0.9.1] — 2026-12-08
 
 ### Added
-- Quick Enhance is easier to find: "Edit with AI" and "Quick Enhance" are now two big side-by-side buttons in the edit panel (Quick Enhance is the highlighted one when no API key is set), a toolbar button, and a note on the setup screen that it's free and needs no API key.
+- Quick Enhance is easier to find: "Quick Enhance" and "Enhance with AI" are now two big side-by-side buttons in the edit panel, a toolbar button, and a note on the setup screen that it's free and needs no API key.
 - A before-and-after welcome image on the setup screen and the empty projects screen.
 - Simple OpenAI setup in two steps: get an API key (paste it in) and add credit. Offered on first launch. The app is free; no subscription.
 - Add Credit buttons (home screen, edit panel, Settings) open your OpenAI billing page. Running out of credit now says so plainly, with an Add Credit button.
