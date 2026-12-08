@@ -135,22 +135,24 @@ struct OutputSettings: View {
         }
     }
 
+    /// "about 3¢" under a dollar, "about $1.20" above.
+    static func priceText(_ d: Double) -> String {
+        d < 1 ? "about \(max(1, Int((d * 100).rounded())))¢" : "about \(d.dollarString)"
+    }
+
     var body: some View {
         Form {
             Section {
-                Picker("Quality", selection: $store.settings.quality) {
+                HStack(spacing: 10) {
                     ForEach(store.qualityChoices) { q in
-                        Text(q.label).tag(q)
+                        QualityCard(title: q.label, blurb: Self.blurb(q),
+                                    price: Self.priceText(store.typicalCost(q)),
+                                    selected: store.settings.quality == q) {
+                            store.settings.quality = q
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-                ForEach(store.qualityChoices) { q in
-                    LabeledContent {
-                        Text("about \(store.typicalCost(q).dollarString) a photo").foregroundStyle(.secondary)
-                    } label: {
-                        Text("\(q.label): \(Self.blurb(q))")
-                    }
-                }
+                .padding(.vertical, 4)
                 Stepper("Versions per photo: \(store.settings.variations)", value: $store.settings.variations, in: 1...4)
             } header: {
                 Text("AI quality")
@@ -223,6 +225,44 @@ struct SpendSettings: View {
             Text(title).font(.caption).foregroundStyle(.secondary)
             Text(v.dollarString).font(.title2.monospacedDigit())
         }
+    }
+}
+#endif
+
+#if os(macOS)
+/// One clickable quality option: name, what it's for, and the price per photo.
+private struct QualityCard: View {
+    var title: String
+    var blurb: String
+    var price: String
+    var selected: Bool
+    var action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                Text(title).font(.headline)
+                Text(blurb).font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).lineLimit(2)
+                Text(price).font(.callout.weight(.semibold))
+                    .foregroundStyle(selected ? Color.accentColor : Color.primary)
+                Text("a photo").font(.caption2).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 130)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 10)
+                .fill(selected ? Color.accentColor.opacity(0.12) : Color.primary.opacity(hovering ? 0.08 : 0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: selected ? 2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 #endif
