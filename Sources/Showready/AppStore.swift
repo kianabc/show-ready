@@ -876,25 +876,52 @@ final class AppStore: ObservableObject {
         run(ids)
     }
 
+    /// Runs AI edits. Rooms are kept together: when a room's first photo is
+    /// in the batch with staging on, its other angles wait for it, then copy
+    /// its furniture. Everything else runs straight away.
     func run(_ ids: [PhotoItem.ID]) {
         pendingBatch = nil
         for id in ids { if let i = index(id) { photos[i].status = .queued } }
         isRunning = true
-        // Fixed: more at once hits OpenAI's rate limits on new accounts.
-        let limit = 3
         let requestedAt = Date()
+        var rooms: [(group: String, lead: PhotoItem.ID, before: Int, followers: [PhotoItem.ID])] = []
+        var later = Set<PhotoItem.ID>()
+        for g in Set(ids.compactMap { id in photos.first { $0.id == id }?.roomGroup }) {
+            let members = roomMembers(g)
+            guard let lead = members.first, ids.contains(lead.id), lead.options.stagingStyle != .none else { continue }
+            let followers = members.dropFirst().map(\.id).filter(ids.contains)
+            guard !followers.isEmpty else { continue }
+            rooms.append((g, lead.id, lead.results.count, followers))
+            later.formUnion(followers)
+        }
+        let first = ids.filter { !later.contains($0) }
         runTask = Task {
-            await withTaskGroup(of: Void.self) { group in
-                var running = 0
-                for id in ids {
-                    if Task.isCancelled { break }
-                    if running >= limit { _ = await group.next(); running -= 1 }
-                    group.addTask { await self.process(id, requestedAt: requestedAt) }
-                    running += 1
-                }
+            await runBatch(first, requestedAt: requestedAt)
+            var second: [PhotoItem.ID] = []
+            for room in rooms where !Task.isCancelled {
+                // The lead's fresh version is what the other angles copy.
+                guard let i = index(room.lead), photos[i].results.count > room.before else { continue }
+                photos[i].chosen = photos[i].results.count - 1
+                photos[i].approved = true
+                if await prepareMatch(room.group, only: room.followers) { second += room.followers }
             }
+            await runBatch(second, requestedAt: requestedAt)
             for i in photos.indices where photos[i].status == .queued { photos[i].status = .idle }
             isRunning = false
+        }
+    }
+
+    private func runBatch(_ ids: [PhotoItem.ID], requestedAt: Date) async {
+        // Fixed: more at once hits OpenAI's rate limits on new accounts.
+        let limit = 3
+        await withTaskGroup(of: Void.self) { group in
+            var running = 0
+            for id in ids {
+                if Task.isCancelled { break }
+                if running >= limit { _ = await group.next(); running -= 1 }
+                group.addTask { await self.process(id, requestedAt: requestedAt) }
+                running += 1
+            }
         }
     }
 
@@ -1131,21 +1158,7 @@ final class AppStore: ObservableObject {
     /// first, its new version selected, and the other angles then copy it.
     func enhanceRoom(_ group: String) {
         guard !apiKey.isEmpty else { showSetup = true; return }
-        let members = roomMembers(group)
-        guard let lead = members.first else { return }
-        guard lead.options.stagingStyle != .none else { run(members.map(\.id)); return }
-        let leadID = lead.id
-        let before = lead.results.count
-        run([leadID])
-        let task = runTask
-        Task {
-            await task?.value
-            guard let i = index(leadID), photos[i].results.count > before,
-                  photos[i].roomGroup == group else { return }
-            photos[i].chosen = photos[i].results.count - 1
-            photos[i].approved = true
-            matchStaging(group)
-        }
+        run(roomMembers(group).map(\.id))
     }
 
     func leaveRoomGroup(_ id: PhotoItem.ID) {
@@ -1174,48 +1187,53 @@ final class AppStore: ObservableObject {
     /// other angle with exactly that.
     func matchStaging(_ group: String) {
         guard !apiKey.isEmpty else { showSetup = true; return }
-        guard let lead = roomLead(group), let version = stagedLeadVersion(group) else {
+        guard stagedLeadVersion(group) != nil else {
             alert = "Stage the first photo of this room and select the version you like. The other angles copy that one."
             return
         }
         let others = roomMembers(group).dropFirst().map(\.id)
         guard !others.isEmpty else { return }
+        Task { if await prepareMatch(group, only: others) { requestRun(others) } }
+    }
+
+    /// Writes the plan from the lead's selected staged version (once per
+    /// version) and gives it, with the lead's staging style, to `followers`.
+    /// False if there is nothing to copy or the plan couldn't be written.
+    private func prepareMatch(_ group: String, only followers: [PhotoItem.ID]) async -> Bool {
+        guard let lead = roomLead(group), let version = stagedLeadVersion(group) else { return false }
         let leadID = lead.id
-        let cached = lead.leadPlanSource == version.url ? lead.leadPlan : nil
+        var plan = lead.leadPlanSource == version.url ? lead.leadPlan : nil
         let key = apiKey, preferred = settings.describeModel
         planningRooms.insert(group)
-        Task {
-            defer { planningRooms.remove(group) }
-            var plan = cached
-            if plan == nil {
-                do {
-                    let url = version.url
-                    let (text, model) = try await Task.detached(priority: .userInitiated) { () -> (String, String) in
-                        let img = ImageTools.scaled(try ImageTools.loadCI(url), longEdge: 1536)
-                        let jpeg = try ImageTools.jpeg(img, quality: 0.85)
-                        return try await PhotoDescriber(apiKey: key).stagingPlan(jpeg: jpeg, preferred: preferred)
-                    }.value
-                    if settings.describeModel != model { settings.describeModel = model }
-                    plan = text
-                    if let i = index(leadID) {
-                        photos[i].leadPlan = text
-                        photos[i].leadPlanSource = url
-                    }
-                } catch {
-                    if (error as? OpenAIError)?.isOutOfCredit == true { creditNeeded = true }
-                    else { alert = "Couldn't read the staging in the first photo: \(error.localizedDescription)" }
-                    return
+        defer { planningRooms.remove(group) }
+        if plan == nil {
+            do {
+                let url = version.url
+                let (text, model) = try await Task.detached(priority: .userInitiated) { () -> (String, String) in
+                    let img = ImageTools.scaled(try ImageTools.loadCI(url), longEdge: 1536)
+                    let jpeg = try ImageTools.jpeg(img, quality: 0.85)
+                    return try await PhotoDescriber(apiKey: key).stagingPlan(jpeg: jpeg, preferred: preferred)
+                }.value
+                if settings.describeModel != model { settings.describeModel = model }
+                plan = text
+                if let i = index(leadID) {
+                    photos[i].leadPlan = text
+                    photos[i].leadPlanSource = url
                 }
+            } catch {
+                if (error as? OpenAIError)?.isOutOfCredit == true { creditNeeded = true }
+                else { alert = "Couldn't read the staging in the first photo: \(error.localizedDescription)" }
+                return false
             }
-            guard let plan, let lead = photos.first(where: { $0.id == leadID }) else { return }
-            for id in others {
-                guard let i = index(id) else { continue }
-                photos[i].options.staging = lead.options.staging
-                photos[i].options.stagingRequest = lead.options.stagingRequest
-                photos[i].matchPlan = plan
-            }
-            requestRun(others)
         }
+        guard let plan, let lead = photos.first(where: { $0.id == leadID }) else { return false }
+        for id in followers {
+            guard let i = index(id) else { continue }
+            photos[i].options.staging = lead.options.staging
+            photos[i].options.stagingRequest = lead.options.stagingRequest
+            photos[i].matchPlan = plan
+        }
+        return true
     }
 
     func autoDescribeIfNeeded(_ id: PhotoItem.ID) {
