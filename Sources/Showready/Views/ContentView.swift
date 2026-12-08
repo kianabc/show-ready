@@ -195,15 +195,13 @@ struct LibraryView: View {
                 .font(.headline).lineLimit(1)
             Spacer()
             Menu {
-                Picker("Sort", selection: Binding(get: { store.sortRecentFirst },
-                                                  set: { store.sortRecentFirst = $0 })) {
-                    Text("Name").tag(false)
-                    Text("Recently edited").tag(true)
+                Picker("Sort", selection: Binding(get: { store.sortMode }, set: { store.sortMode = $0 })) {
+                    ForEach(PhotoSort.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.inline)
             } label: { Image(systemName: "arrow.up.arrow.down") }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Sort photos by name or by when you last clicked Edit")
+            .help("Sort photos: your own order (drag them), by name, or by when you last clicked Edit")
             if let current = store.currentListing, !current.isEmpty {
                 Menu {
                     Button("Delete Project…", role: .destructive) {
@@ -224,7 +222,7 @@ struct LibraryView: View {
                     .frame(width: 72, height: 50).clipShape(RoundedRectangle(cornerRadius: 4))
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
-                        Text(p.name).lineLimit(1)
+                        Text(p.displayTitle).lineLimit(1)
                         if p.hasNewVersions {
                             Text("NEW").font(.caption2.bold()).foregroundStyle(.white)
                                 .padding(.horizontal, 5).padding(.vertical, 1)
@@ -275,6 +273,8 @@ struct LibraryView: View {
             }
         }
         .onDelete { idx in store.remove(idx.map { items[$0].id }) }
+        // Drag photos up and down to set the order they're saved in.
+        .onMove { from, to in store.movePhotos(items, from: from, to: to) }
     }
 
     /// "4:12 PM" today, "Dec 6, 4:12 PM" otherwise.

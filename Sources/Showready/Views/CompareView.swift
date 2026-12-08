@@ -27,6 +27,7 @@ struct CompareView: View {
             if !photo.results.isEmpty {
                 VersionStrip(photo: $photo).padding(.horizontal, 10).padding(.bottom, 8)
             }
+            PhotoInfoFields(photo: $photo).padding(.horizontal, 12).padding(.bottom, 10)
             Divider()
             GeometryReader { geo in
                 let rect = fittedRect(in: geo.size)
@@ -50,7 +51,7 @@ struct CompareView: View {
                     }
                     if mode == .mark { maskOverlay(rect) }
                     if photo.status == .working {
-                        ProgressView("Editing with \(store.model.displayName)…")
+                        ProgressView("Editing with AI…")
                             .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
                             .position(x: geo.size.width / 2, y: geo.size.height / 2)
                     }
@@ -232,6 +233,44 @@ struct CompareView: View {
 /// selected one (the version that gets saved) has a green frame and a check;
 /// clicking a version selects and shows it, clicking the selected one again
 /// unselects it so the photo is left out of saves.
+/// Title and description for the photo, above it. Typing makes them the
+/// user's; the AI fills them in only when empty (or when asked).
+struct PhotoInfoFields: View {
+    @EnvironmentObject var store: AppStore
+    @Binding var photo: PhotoItem
+
+    var body: some View {
+        let busy = store.describing.contains(photo.id)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                TextField("Title", text: Binding(
+                    get: { photo.title },
+                    set: { photo.title = $0; photo.infoByAI = false }),
+                    prompt: Text(busy ? "Writing a title…" : "Title, e.g. Kitchen"))
+                    .textFieldStyle(.plain)
+                    .font(.title3.weight(.semibold))
+                if busy { ProgressView().controlSize(.small) }
+                Button {
+                    store.describe([photo.id])
+                } label: {
+                    Label(photo.title.isEmpty ? "Write with AI" : "Rewrite with AI", systemImage: "sparkles")
+                }
+                .controlSize(.small)
+                .disabled(busy)
+                .help("AI names the room and describes what's in the photo (a fraction of a cent)")
+            }
+            TextField("Description", text: Binding(
+                get: { photo.photoDescription },
+                set: { photo.photoDescription = $0; photo.infoByAI = false }),
+                prompt: Text("Description of what's in the photo"),
+                axis: .vertical)
+                .textFieldStyle(.plain)
+                .foregroundStyle(.secondary)
+                .lineLimit(1...3)
+        }
+    }
+}
+
 struct VersionStrip: View {
     @Binding var photo: PhotoItem
     @State private var thumbs: [URL: NSImage] = [:]

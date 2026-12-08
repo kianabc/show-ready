@@ -6,6 +6,8 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 ## [0.9.1] — 2026-12-08
 
 ### Added
+- Drag photos up and down to set their order ("My order" in the sort menu). Saving keeps that order and names files "01 - Kitchen.jpg", "02 - Living Room.jpg" and so on.
+- Title and description for every photo, above the photo. The AI fills them in after an enhance (or on "Write with AI"), never replacing what you typed. They go into the saved file names and edit-log.csv.
 - A big blue "Save N Photos" button at the bottom of the photo list, shown once a version is picked. The toolbar is down to "Add Photos".
 - "Change only this area" in Mark objects: paint what should change (like the carpet), write what you want in Tell the AI, and only that area changes. The rest of the photo stays exactly as taken.
 - Quality is now just Low, Medium or High (Settings → Quality & Output), with the cost of each. Low is the default. The app picks the AI model itself and switches automatically if OpenAI retires one.

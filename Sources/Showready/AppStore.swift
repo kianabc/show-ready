@@ -40,6 +40,16 @@ struct PhotoItem: Identifiable {
     /// What the marked area is for: false removes objects there, true makes
     /// the AI edit only that area and leaves the rest of the photo untouched.
     var changeOnlyMarked = false
+    /// Listing title and caption; used for the saved file name and edit log.
+    var title = ""
+    var photoDescription = ""
+    /// True while the title and description are the AI's; typing in either
+    /// makes them the user's, and automatic naming then leaves them alone.
+    var infoByAI = false
+    /// Position in the user's drag-to-reorder order; nil sorts after, by name.
+    var sortIndex: Int?
+    /// The title if there is one, otherwise the file name.
+    var displayTitle: String { title.isEmpty ? name : title }
     /// Index of the first version the user hasn't looked at yet; nil when
     /// everything has been seen. Drives the "New" badges.
     var firstNew: Int? = nil
@@ -134,6 +144,23 @@ struct AppSettings: Codable, Equatable {
     var lastSaveFolder: URL? = nil
     /// Photo list order. Optional so settings saved by older builds still decode.
     var sortRecentFirst: Bool? = nil
+    /// "custom", "name" or "recent". Optional for older settings files.
+    var sortMode: String? = nil
+    /// Name and describe photos with AI when they're enhanced.
+    var autoDescribe: Bool? = nil
+    /// The caption model that last worked.
+    var describeModel: String? = nil
+}
+
+enum PhotoSort: String, CaseIterable {
+    case custom, name, recent
+    var label: String {
+        switch self {
+        case .custom: return "My order (drag to arrange)"
+        case .name: return "Name"
+        case .recent: return "Recently edited"
+        }
+    }
 }
 
 @MainActor
@@ -149,6 +176,8 @@ final class AppStore: ObservableObject {
     @Published var showSetup = false
     /// An edit failed because the OpenAI account has no credit left.
     @Published var creditNeeded = false
+    /// Photos whose title and description the AI is writing right now.
+    @Published var describing: Set<PhotoItem.ID> = []
     @Published var isRunning = false
     @Published var alert: String?
     @Published var pendingBatch: (ids: [PhotoItem.ID], estimate: Double)?
@@ -212,6 +241,10 @@ final class AppStore: ObservableObject {
             var results: [Version]
             var firstNew: Int?
             var changeOnlyMarked: Bool?
+            var title: String?
+            var photoDescription: String?
+            var infoByAI: Bool?
+            var sortIndex: Int?
         }
         var photos: [Photo]
         var listings: [String]
@@ -248,7 +281,9 @@ final class AppStore: ObservableObject {
                                                 cost: $0.cost, structureScore: $0.structureScore,
                                                 staged: $0.staged, requestedAt: $0.requestedAt)
                     },
-                    firstNew: p.firstNew, changeOnlyMarked: p.changeOnlyMarked)
+                    firstNew: p.firstNew, changeOnlyMarked: p.changeOnlyMarked,
+                    title: p.title, photoDescription: p.photoDescription, infoByAI: p.infoByAI,
+                    sortIndex: p.sortIndex)
             },
             listings: listings,
             currentListing: currentListing,
@@ -287,6 +322,10 @@ final class AppStore: ObservableObject {
             if !lostVersions { item.firstNew = p.firstNew }
             item.maskStrokes = p.maskStrokes
             item.changeOnlyMarked = p.changeOnlyMarked ?? false
+            item.title = p.title ?? ""
+            item.photoDescription = p.photoDescription ?? ""
+            item.infoByAI = p.infoByAI ?? false
+            item.sortIndex = p.sortIndex
             if !item.results.isEmpty { item.status = .done }
             return item
         }
@@ -534,14 +573,39 @@ final class AppStore: ObservableObject {
 
     /// Name order, or most recently edited first. Photos edited in one batch
     /// share a time, so they stay together; never-edited photos go last.
+    var sortMode: PhotoSort {
+        get { settings.sortMode.flatMap(PhotoSort.init(rawValue:)) ?? (sortRecentFirst ? .recent : .custom) }
+        set { settings.sortMode = newValue.rawValue; settings.sortRecentFirst = newValue == .recent }
+    }
+
+    var autoDescribe: Bool {
+        get { settings.autoDescribe ?? true }
+        set { settings.autoDescribe = newValue }
+    }
+
     private func sorted(_ items: [PhotoItem]) -> [PhotoItem] {
-        items.sorted { a, b in
-            if sortRecentFirst {
+        let mode = sortMode
+        return items.sorted { a, b in
+            switch mode {
+            case .recent:
                 let ta = a.lastEditRequested ?? .distantPast, tb = b.lastEditRequested ?? .distantPast
                 if ta != tb { return ta > tb }
+            case .custom:
+                let ia = a.sortIndex ?? Int.max, ib = b.sortIndex ?? Int.max
+                if ia != ib { return ia < ib }
+            case .name: break
             }
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
+    }
+
+    /// Drag-to-reorder within one section of the list. Switches to the
+    /// user's own order and numbers that section from 0.
+    func movePhotos(_ items: [PhotoItem], from: IndexSet, to: Int) {
+        var ids = items.map(\.id)
+        ids.move(fromOffsets: from, toOffset: to)
+        for (n, id) in ids.enumerated() { if let i = index(id) { photos[i].sortIndex = n } }
+        sortMode = .custom
     }
 
     /// Sidebar sections. A single unnamed section until the first listing
@@ -873,6 +937,7 @@ final class AppStore: ObservableObject {
             photos[j].results.append(contentsOf: versions)
             photos[j].status = .done
             applyAutoSelection(at: j, added: versions.count)
+            autoDescribeIfNeeded(id)
         } catch is CancellationError {
             if let j = index(id) { photos[j].status = .idle }
         } catch let e as URLError where e.code == .cancelled {
@@ -922,6 +987,7 @@ final class AppStore: ObservableObject {
                                                                       cost: 0, requestedAt: requestedAt))
                             self.photos[j].status = .done
                             self.applyAutoSelection(at: j, added: 1)
+                            self.autoDescribeIfNeeded(id)
                         case .failure(let e):
                             self.photos[j].status = .failed(e.localizedDescription)
                         }
@@ -929,6 +995,54 @@ final class AppStore: ObservableObject {
                     addNext()
                 }
             }
+        }
+    }
+
+    // MARK: Titles and descriptions
+
+    /// After an enhance: name the photo if it has no title yet and the user
+    /// has automatic naming on and a key set.
+    func autoDescribeIfNeeded(_ id: PhotoItem.ID) {
+        guard autoDescribe, !apiKey.isEmpty, let i = index(id),
+              photos[i].title.isEmpty, !describing.contains(id) else { return }
+        Task { await describeOne(id, reportErrors: false) }
+    }
+
+    /// "Write with AI": (re)writes title and description for these photos.
+    func describe(_ ids: [PhotoItem.ID]) {
+        guard !apiKey.isEmpty else { showSetup = true; return }
+        let todo = ids.filter { !describing.contains($0) }
+        Task {
+            await withTaskGroup(of: Void.self) { group in
+                var it = todo.makeIterator()
+                for _ in 0..<3 { if let id = it.next() { group.addTask { await self.describeOne(id, reportErrors: true) } } }
+                while await group.next() != nil {
+                    if let id = it.next() { group.addTask { await self.describeOne(id, reportErrors: true) } }
+                }
+            }
+        }
+    }
+
+    private func describeOne(_ id: PhotoItem.ID, reportErrors: Bool) async {
+        guard let i = index(id) else { return }
+        let url = photos[i].url, kind = photos[i].options.kind
+        let key = apiKey, preferred = settings.describeModel
+        describing.insert(id)
+        defer { describing.remove(id) }
+        do {
+            let (info, model) = try await Task.detached(priority: .userInitiated) { () -> (PhotoInfo, String) in
+                let small = ImageTools.scaled(try ImageTools.loadCI(url), longEdge: 768)
+                let jpeg = try ImageTools.jpeg(small, quality: 0.8)
+                return try await PhotoDescriber(apiKey: key).describe(jpeg: jpeg, kind: kind, preferred: preferred)
+            }.value
+            if settings.describeModel != model { settings.describeModel = model }
+            guard let j = index(id) else { return }
+            photos[j].title = info.title
+            photos[j].photoDescription = info.description
+            photos[j].infoByAI = true
+        } catch {
+            if (error as? OpenAIError)?.isOutOfCredit == true { creditNeeded = true }
+            else if reportErrors { alert = "Couldn't write a title for \(photos[i].name): \(error.localizedDescription)" }
         }
     }
 
@@ -982,6 +1096,18 @@ final class AppStore: ObservableObject {
         }
     }
 
+    /// The name part of a saved file: the title, or the original file name
+    /// without a leading number ("02 - Kitchen" becomes "Kitchen"), since the
+    /// save adds its own number.
+    nonisolated static func fileTitle(_ p: PhotoItem) -> String {
+        var t = p.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty {
+            t = p.name.replacingOccurrences(of: #"^\d+\s*[-_.]?\s*"#, with: "", options: .regularExpression)
+            if t.isEmpty { t = p.name }
+        }
+        return t.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+    }
+
     /// "name.jpg", or "name (2).jpg" and so on if that file already exists.
     nonisolated static func unusedName(_ base: String, ext: String = "jpg", in dir: URL) -> String {
         var name = "\(base).\(ext)"
@@ -999,13 +1125,19 @@ final class AppStore: ObservableObject {
         struct Job: Sendable {
             var base: String; var original: String; var version: EditVersion
             var approved: Bool; var listing: String
+            var title: String; var description: String
         }
+        // Saved in the order the list shows (the user's drag order by default),
+        // numbered from 01 in that order.
+        let shown = listingSections.flatMap(\.items).map(\.id)
+        let rank = Dictionary(uniqueKeysWithValues: shown.enumerated().map { ($1, $0) })
         let ready = photos.filter { ids.contains($0.id) && $0.chosenVersion != nil }
+            .sorted { (rank[$0.id] ?? Int.max) < (rank[$1.id] ?? Int.max) }
         let longEdge = settings.exportLongEdge > 0 ? settings.exportLongEdge : nil
         let addSuffix = settings.addDisclosureToFilename
         let jobs = ready.map {
-            Job(base: $0.name, original: $0.url.lastPathComponent, version: $0.chosenVersion!,
-                approved: $0.approved, listing: $0.listing)
+            Job(base: Self.fileTitle($0), original: $0.url.lastPathComponent, version: $0.chosenVersion!,
+                approved: $0.approved, listing: $0.listing, title: $0.title, description: $0.photoDescription)
         }
         isRunning = true
         defer { isRunning = false }
@@ -1020,19 +1152,20 @@ final class AppStore: ObservableObject {
                     dir = folder.appendingPathComponent(name, isDirectory: true)
                     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 }
-                var csv = "file,original,edits,digitally_altered,approved,structure_check,cost_usd\n"
+                var csv = "file,title,description,original,edits,digitally_altered,approved,structure_check,cost_usd\n"
                 for (n, job) in jobs.enumerated() {
                     let v = job.version
                     let suffix = (v.altered && addSuffix) ? "-virtually-enhanced" : ""
                     // Never overwrite: a second save into the same folder, or
                     // moving one save's files next to another's, would make
                     // Finder replace (and trash) the earlier photos.
-                    let name = Self.unusedName(String(format: "%02d-%@%@", n + 1, job.base, suffix), in: dir)
+                    let name = Self.unusedName(String(format: "%02d - %@%@", n + 1, job.base, suffix), in: dir)
                     do {
                         try ImageTools.export(v.url, to: dir.appendingPathComponent(name), longEdge: longEdge)
                         let edits = v.edits.joined(separator: "; ").replacingOccurrences(of: "\"", with: "'")
                         let check = v.structureScore.map { String(format: v.structureSuspect ? "REVIEW %.2f" : "ok %.2f", $0) } ?? ""
-                        csv += "\"\(name)\",\"\(job.original)\",\"\(edits)\",\(v.altered ? "yes" : "no"),\(job.approved ? "yes" : "no"),\(check),\(String(format: "%.4f", v.cost))\n"
+                        let q = { (t: String) in t.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ") }
+                        csv += "\"\(name)\",\"\(q(job.title))\",\"\(q(job.description))\",\"\(job.original)\",\"\(edits)\",\(v.altered ? "yes" : "no"),\(job.approved ? "yes" : "no"),\(check),\(String(format: "%.4f", v.cost))\n"
                     } catch {
                         failures.append(job.base)
                     }
