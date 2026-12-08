@@ -22,6 +22,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 - "Tell the AI" box at the top of the edit panel for anything the switches don't cover, like "make the carpet look lighter". It can change how surfaces look, never the house itself. Photos edited this way are flagged in edit-log.csv.
 
 ### Fixed
+- Virtual staging looks less fake: fewer pieces, ordinary furniture with real texture, light and grain matched to the photo, and no signs or word art.
 - Dragging photos into an open project or onto the Projects screen did nothing. Drop anywhere in a project to add photos. On the Projects screen, Drop a folder to start a project named after it, or drop onto a project to add to it. A highlight shows where photos will go, and a message explains when nothing new was added.
 - "Apply to all interiors/exteriors" changed photos in every project; it now changes only the project you're in, and the button hides once every photo matches.
 - AI edits could shift floor and wall colors (gray vinyl turning warm brown). Only a surface you name in "Tell the AI" changes color now, color correction keeps finishes their real color, and "Turn lights on" no longer tints the whole room warm.

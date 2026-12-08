@@ -35,10 +35,15 @@ public enum PromptBuilder {
         """
     }
 
+    /// Staged results tended to look too perfect: magazine-clean, CGI-sheen,
+    /// too much decor. This asks for what a real stager does in a real photo.
+    static let stagingRealism = "furnish with restraint, fewer pieces than you think, the way a real stager does on a budget, not a magazine shoot. Ordinary, believable store-bought furniture in realistic materials with visible texture (fabric weave, wood grain), not glossy or plastic-smooth. Small natural imperfections: cushions and throws slightly casual, bedding with soft creases, items not perfectly symmetrical or lined up. Match the photograph exactly: the same light direction, color temperature, exposure, softness, sharpness and grain as the rest of the photo, so nothing looks pasted in or brighter than the room. Few accessories; no signs, word art or text on anything; no saturated accent colors."
+
     /// Staging is strictly additive in both rooms and yards: furnishings go
     /// into the photo and the building is untouchable. The agent's own words
     /// pick what to add; the style only sets the look.
     static func stagingInstructions(_ o: EditOptions) -> String {
+        let realism = stagingRealism
         let request = o.stagingRequest.trimmingCharacters(in: .whitespacesAndNewlines)
         if o.kind == .interior {
             let what = request.isEmpty
@@ -51,6 +56,7 @@ public enum PromptBuilder {
               - Keep windows, fireplaces, built-ins, radiators, vents and outlets visible; do not cover or hide them.
               - Do not move, remove or replace anything already in the room. Only add.
               - Added furniture must be correctly scaled for the room and grounded with natural shadows and reflections.
+              - Make it look like a real photo of a professionally staged home, not a render or a catalog: \(realism)
             """
         }
         let what = request.isEmpty
@@ -63,6 +69,7 @@ public enum PromptBuilder {
           - Never block a door, gate, step, walkway or driveway; leave clear paths.
           - Do not move, remove or replace anything already there. Only add.
           - Added items must be correctly scaled and grounded with natural shadows that match the sunlight in the photo.
+          - Make it look like a real photo of a staged yard, not a render or a catalog: \(realism)
         """
     }
 
