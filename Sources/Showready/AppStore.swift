@@ -398,7 +398,7 @@ final class AppStore: ObservableObject {
         let out = outputSize(for: p)
         return CostEstimator.estimate(model: model, quality: effectiveQuality, inputSize: out, outputSize: out,
                                       prompt: PromptBuilder.prompt(for: p.options, hasMask: !p.maskStrokes.isEmpty),
-                                      variations: settings.variations, hasMask: !p.maskStrokes.isEmpty,
+                                      variations: 1, hasMask: !p.maskStrokes.isEmpty,
                                       calibration: calibration)
     }
 
@@ -858,7 +858,8 @@ final class AppStore: ObservableObject {
                                 : PromptBuilder.prompt(for: p.options, hasMask: hasMask)
         let est = estimate(for: p)
         let level = false  // the AI straightens; local leveling is retired
-        let n = settings.variations
+        // One version per click; enhance again for another to choose from.
+        let n = 1
         let client = OpenAIImageClient(apiKey: apiKey)
         let strokes = p.maskStrokes
         let workDir = self.workDir

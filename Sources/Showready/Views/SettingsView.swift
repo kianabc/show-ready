@@ -6,7 +6,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             APIKeySettings().tabItem { Label("API Key", systemImage: "key") }
-            OutputSettings().tabItem { Label("Quality & Output", systemImage: "slider.horizontal.3") }
+            OutputSettings().tabItem { Label("AI Quality", systemImage: "sparkles") }
             SpendSettings().tabItem { Label("Spending", systemImage: "chart.bar") }
             UpdateSettings().tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
         }
@@ -181,7 +181,6 @@ struct OutputSettings: View {
                     }
                 }
                 .padding(.vertical, 4)
-                Stepper("Versions per photo: \(store.settings.variations)", value: $store.settings.variations, in: 1...4)
             } header: {
                 Text("AI quality")
             } footer: {
@@ -249,12 +248,13 @@ private struct QualityCard: View {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                Text(title).font(.headline)
-                Text(blurb).font(.caption).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center).lineLimit(2)
-                Text(price).font(.callout.weight(.semibold))
-                    .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                Text("a photo").font(.caption2).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 22, weight: .bold))
+                VStack(spacing: 2) {
+                    Text("\(price) a photo").font(.caption.weight(.semibold))
+                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    Text(blurb).font(.caption2).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).lineLimit(2)
+                }
             }
             .frame(maxWidth: .infinity, minHeight: 130)
             .padding(.vertical, 6)
