@@ -5,7 +5,6 @@ import ShowreadyCore
 
 struct ContentView: View {
     @EnvironmentObject var store: AppStore
-    @State private var showInspector = true
 
     var body: some View {
         Group {
@@ -74,7 +73,7 @@ struct ContentView: View {
             // itself, so every column gets the drop handler, not the container.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .photoDropTarget(store)
-            .inspector(isPresented: $showInspector) {
+            .inspector(isPresented: .constant(true)) {
                 EditPanel()
                     .photoDropTarget(store)
                     .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
@@ -94,23 +93,28 @@ struct ContentView: View {
 
     @ToolbarContentBuilder var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
-            Button { ImportPanel.run(store) } label: { Label("Import", systemImage: "plus") }
-            Button { store.quickEnhance(store.selectedIDs) } label: {
-                Label("Quick Enhance", systemImage: "wand.and.stars")
+            Button { ImportPanel.run(store) } label: {
+                Label("Add Photos", systemImage: "plus").labelStyle(.titleAndIcon)
             }
-            .help("Free: brightens, balances color and sharpens the selected photos on this Mac. No API key needed.")
-            .disabled(store.selectedIDs.isEmpty)
+            .help("Add photos or a folder to this project (or drag them in)")
             if store.isRunning {
                 ProgressView().controlSize(.small)
-                Button { store.cancel() } label: { Label("Stop", systemImage: "stop.fill") }
+                Button { store.cancel() } label: { Label("Stop", systemImage: "stop.fill").labelStyle(.titleAndIcon) }
             }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            let n = store.approvedIDs.count
             Button { store.saveApproved() } label: {
-                Label("Save Selected…", systemImage: "square.and.arrow.down")
+                Label(n > 0 ? "Save \(n) Photo\(n == 1 ? "" : "s")" : "Save Photos", systemImage: "square.and.arrow.down")
+                    .labelStyle(.titleAndIcon)
+                    .padding(.horizontal, 6)
             }
-            .disabled(store.approvedIDs.isEmpty)
-            .help(store.approvedIDs.isEmpty ? "Pick a version above the photo first"
-                                            : "Choose a folder and save all \(store.approvedIDs.count) selected photos")
-            Button { showInspector.toggle() } label: { Label("Edits", systemImage: "sidebar.right") }
+            .buttonStyle(.borderedProminent)
+            .tint(.blue)
+            .controlSize(.large)
+            .disabled(n == 0)
+            .help(n == 0 ? "Pick a version above each photo first"
+                         : "Choose a folder and save the \(n) photo\(n == 1 ? "" : "s") you picked")
         }
     }
 }

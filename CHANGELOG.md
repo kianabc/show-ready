@@ -6,6 +6,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 ## [0.9.1] — 2026-12-08
 
 ### Added
+- Clearer toolbar: an "Add Photos" button and a big blue "Save N Photos" button. The Quick Enhance and hide-panel icons are gone (Quick Enhance is in the edit panel).
 - "Change only this area" in Mark objects: paint what should change (like the carpet), write what you want in Tell the AI, and only that area changes. The rest of the photo stays exactly as taken.
 - Quality is now just Low, Medium or High (Settings → Quality & Output), with the cost of each. Low is the default. The app picks the AI model itself and switches automatically if OpenAI retires one.
 - AI edits that tint a whole room warmer are corrected back to the original's colors.
