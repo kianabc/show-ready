@@ -217,9 +217,9 @@ struct LibraryView: View {
     private func rows(_ items: [PhotoItem]) -> some View {
         ForEach(items) { p in
             HStack(spacing: 10) {
-                Image(nsImage: p.thumbnail ?? NSImage())
-                    .resizable().aspectRatio(contentMode: .fill)
-                    .frame(width: 72, height: 50).clipShape(RoundedRectangle(cornerRadius: 4))
+                RowThumbnail(original: p.thumbnail,
+                             edited: p.selectedIndex != nil ? p.chosenVersion?.url : nil,
+                             versions: p.results.count)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
                         Text(p.displayTitle).lineLimit(1)
@@ -487,6 +487,54 @@ struct ProjectsHomeView: View {
         var parts = ["\(p.photoCount) photo\(p.photoCount == 1 ? "" : "s")"]
         if p.editedCount > 0 { parts.append("\(p.selectedCount) of \(p.editedCount) edited selected") }
         return parts.joined(separator: " · ")
+    }
+}
+#endif
+
+#if os(macOS)
+/// The list thumbnail: the version that will be saved once one is selected,
+/// otherwise the original. A corner badge counts the versions when there
+/// is more than one to choose from.
+struct RowThumbnail: View {
+    var original: NSImage?
+    var edited: URL?
+    var versions: Int
+    @State private var editedImage: NSImage?
+
+    var body: some View {
+        Image(nsImage: (edited != nil ? editedImage : nil) ?? original ?? NSImage())
+            .resizable().aspectRatio(contentMode: .fill)
+            .frame(width: 72, height: 50).clipShape(RoundedRectangle(cornerRadius: 4))
+            .overlay(alignment: .bottomTrailing) {
+                if versions > 1 {
+                    HStack(spacing: 2) {
+                        Image(systemName: "square.stack.fill")
+                        Text("\(versions)")
+                    }
+                    .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 4).padding(.vertical, 1.5)
+                    .background(Color.black.opacity(0.65), in: Capsule())
+                    .padding(3)
+                    .help("\(versions) versions to choose from")
+                }
+            }
+            .task(id: edited) {
+                guard let url = edited else { editedImage = nil; return }
+                editedImage = await ThumbnailCache.shared.image(for: url)
+            }
+    }
+}
+
+/// Small thumbnails of edited versions, made once per file.
+actor ThumbnailCache {
+    static let shared = ThumbnailCache()
+    private var images: [URL: NSImage] = [:]
+
+    func image(for url: URL) async -> NSImage? {
+        if let hit = images[url] { return hit }
+        let img = await Task.detached(priority: .utility) { ImageTools.thumbnail(url, maxEdge: 200) }.value
+        if let img { images[url] = img }
+        return img
     }
 }
 #endif
