@@ -6,6 +6,7 @@ import ShowreadyCore
 struct EditPanel: View {
     @EnvironmentObject var store: AppStore
     @State private var defaultsSaved = false
+    @State private var revision = ""
 
     private var primaryID: PhotoItem.ID? { store.singleFocus ?? store.selectedIDs.first }
 
@@ -15,6 +16,7 @@ struct EditPanel: View {
                 get: { store.photos.first { $0.id == id }?.options ?? current.options },
                 set: { new in store.setOptions(id, new) })
             Form {
+                if current.viewedVersion != nil { reviseSection(current) }
                 header(current)
                 if let group = current.roomGroup { roomSection(current, group: group) }
                 if current.changeOnlyMarked && !current.maskStrokes.isEmpty {
@@ -49,6 +51,33 @@ struct EditPanel: View {
                 ForEach(PhotoKind.allCases) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
+        }
+    }
+
+    /// Change the version on screen: starts from that edit, not the original,
+    /// and does only what is typed here.
+    private func reviseSection(_ p: PhotoItem) -> some View {
+        let n = p.viewing + 1
+        let working = p.status == .working
+        return Section {
+            LabeledBox(title: nil, placeholder: "e.g. add a sofa facing the TV", text: $revision)
+            Button {
+                store.revise(p.id, version: p.viewing, request: revision)
+                revision = ""
+            } label: {
+                HStack {
+                    if working { ProgressView().controlSize(.small) }
+                    Text(working ? "Changing…" : "Change Version \(n)  ·  ≈ \(store.estimate(for: p).dollars.dollarString)")
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(revision.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isRunning)
+        } header: {
+            Text("Change version \(n)")
+        } footer: {
+            Text("Starts from version \(n) as it is now and makes only this change. The result is added as a new version.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -275,7 +304,7 @@ struct OptionsForm: View {
                            ? "e.g. make the carpet light gray"
                            : "e.g. make the siding look brighter, remove the ladder by the garage",
                        text: $o.customInstructions)
-            Text("Changes how things look, never the house itself.")
+            Text("Used by Enhance with AI, which starts again from the original photo. Never changes the house itself.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

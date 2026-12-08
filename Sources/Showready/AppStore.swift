@@ -925,6 +925,94 @@ final class AppStore: ObservableObject {
         }
     }
 
+    /// Changes an existing version: starts from that edited image and makes
+    /// only the requested change. The result is added as a new version.
+    func revise(_ id: PhotoItem.ID, version vi: Int, request: String) {
+        let request = request.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !request.isEmpty else { return }
+        guard !apiKey.isEmpty else { showSetup = true; return }
+        guard let i = index(id), photos[i].results.indices.contains(vi) else { return }
+        photos[i].status = .working
+        isRunning = true
+        let requestedAt = Date()
+        runTask = Task {
+            await processRevision(id, version: vi, request: request, requestedAt: requestedAt)
+            isRunning = false
+        }
+    }
+
+    private func processRevision(_ id: PhotoItem.ID, version vi: Int, request: String, requestedAt: Date) async {
+        guard let i = index(id) else { return }
+        let p = photos[i]
+        let parent = p.results[vi]
+        let model = self.model
+        let quality = effectiveQuality
+        let size = outputSize(for: p)
+        let prompt = PromptBuilder.revisionPrompt(request, kind: p.options.kind)
+        let est = estimate(for: p)
+        let client = OpenAIImageClient(apiKey: apiKey)
+        let workDir = self.workDir
+        let sourceURL = p.url
+        let parentURL = parent.url
+        let known = models + ModelCatalog.defaults
+        let candidates: [ImageModel] = ModelCatalog.fallbackOrder(startingAt: model.id)
+            .compactMap { id in known.first { $0.id == id } }
+        do {
+            let work = Task.detached(priority: .userInitiated) { () -> (EditResult, [URL], [Double?], String) in
+                let upload = try ImageTools.uploadData(parentURL, size: size, levelHorizon: false, asPNG: false)
+                var r: EditResult?
+                var used = model.id
+                for (k, m) in candidates.enumerated() {
+                    let q = m.qualities.contains(quality) ? quality : (m.qualities.first ?? .low)
+                    let req = EditRequest(model: m, prompt: prompt, image: upload, imageMime: "image/jpeg",
+                                          mask: nil, size: size, quality: q, variations: 1)
+                    do {
+                        r = try await client.edit(req)
+                        used = m.id
+                        break
+                    } catch let e as OpenAIError where e.isModelGone && k < candidates.count - 1 {
+                        continue
+                    }
+                }
+                guard let r else { throw OpenAIError.badResponse("no image model available") }
+                var urls: [URL] = []
+                for data in r.images {
+                    let u = workDir.appendingPathComponent("\(UUID().uuidString).jpg")
+                    try data.write(to: u)
+                    urls.append(u)
+                }
+                // Still judged against the original photo: the building must not drift.
+                let scores: [Double?] = urls.map {
+                    ImageTools.structureScore(sourceURL: sourceURL, resultURL: $0, leveled: false)
+                }
+                return (r, urls, scores, used)
+            }
+            let result = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+            if result.3 != settings.modelID { settings.modelID = result.3 }
+            let actual = result.0.usage.map { CostEstimator.actualCost(model: model, usage: $0) }
+            let edits = parent.edits + ["then: \(request.replacingOccurrences(of: "\n", with: " / "))"]
+            ledger.entries.append(SpendEntry(photoName: p.url.lastPathComponent, model: model.id,
+                                             quality: quality, estimated: est.dollars, actual: actual,
+                                             edits: edits))
+            guard let j = index(id) else { return }
+            let versions = zip(result.1, result.2).map {
+                // Additions like furniture count as staging for the structure check.
+                EditVersion(url: $0, edits: edits, altered: true, cost: actual ?? est.dollars,
+                            structureScore: $1, staged: true, requestedAt: requestedAt)
+            }
+            photos[j].results.append(contentsOf: versions)
+            photos[j].status = .done
+            applyAutoSelection(at: j, added: versions.count)
+        } catch is CancellationError {
+            if let j = index(id) { photos[j].status = .idle }
+        } catch let e as URLError where e.code == .cancelled {
+            if let j = index(id) { photos[j].status = .idle }
+        } catch {
+            if (error as? OpenAIError)?.isOutOfCredit == true { creditNeeded = true }
+            if let j = index(id) { photos[j].status = .failed(error.localizedDescription) }
+        }
+    }
+
     func cancel() {
         runTask?.cancel()
     }

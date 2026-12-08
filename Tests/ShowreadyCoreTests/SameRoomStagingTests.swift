@@ -30,3 +30,12 @@ final class SameRoomStagingTests: XCTestCase {
         XCTAssertTrue(PhotoDescriber.stagingPlanInstructions.contains("Never say left or right"))
     }
 }
+
+final class RevisionPromptTests: XCTestCase {
+    func testRevisionKeepsEverythingButTheRequest() {
+        let p = PromptBuilder.revisionPrompt(" add a sofa facing the TV ", kind: .interior)
+        XCTAssertTrue(p.contains("CHANGE TO MAKE:\nadd a sofa facing the TV"))
+        XCTAssertTrue(p.contains("Make ONLY the change requested"))
+        XCTAssertTrue(p.contains("one exception to the rules about adding objects"))
+    }
+}

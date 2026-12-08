@@ -93,6 +93,25 @@ public enum PromptBuilder {
         """
     }
 
+    /// Prompt for changing a version that is already edited: only what the
+    /// agent asks, everything else stays as it is in that version.
+    public static func revisionPrompt(_ request: String, kind: PhotoKind) -> String {
+        let r = request.trimmingCharacters(in: .whitespacesAndNewlines)
+        return """
+        This \(kind == .interior ? "interior" : "exterior") real estate photo has already been edited and approved. Make ONLY the change requested below. Everything else stays exactly as it is in this image: every wall, window, door, floor, ceiling and fixture, every piece of furniture and decor already in it, the light, colors, white balance, framing and perspective.
+
+        CHANGE TO MAKE:
+        \(r)
+
+        If the change adds furniture or decor, make it a realistic, ordinary piece in the same style as what is already in the photo, correctly scaled, standing on the floor with natural contact shadows, lit like the rest of the photo with the same color temperature, sharpness and grain. Leave walking paths clear and never block a door, doorway or window. Do not move, restyle or remove anything else.
+
+        \(structureLock(kind, agentToneRequests: true))
+
+        \(guardrails)
+        - The CHANGE TO MAKE above is explicitly asked for. If it adds furniture, decor or another movable object, add it: that is the one exception to the rules about adding objects. It never allows changing the building.
+        """
+    }
+
     /// Prompt for "change only the marked area": the agent's own request (and
     /// staging, if on) applied inside the mask, nothing else. The app pastes
     /// the result back over the original outside the mask, so the rest of the
