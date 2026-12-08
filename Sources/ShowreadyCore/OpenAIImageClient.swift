@@ -35,9 +35,11 @@ public enum OpenAIError: LocalizedError, Sendable {
         case .missingKey: return "Add your OpenAI API key in Settings."
         case .http(let status, let message):
             switch status {
-            case 401: return "OpenAI rejected the API key (401). Check it in Settings. \(message)"
-            case 403: return "Access denied (403). Your OpenAI organization may need verification for image models. \(message)"
-            case 429: return "Rate limited or out of credit (429). \(message)"
+            case _ where self.isOutOfCredit:
+                return "Your OpenAI account is out of credit. Click Add Credit, add money, then try again."
+            case 401: return "This OpenAI key doesn't work anymore. It may have been deleted. Set up a new one in Settings → API Key. (\(message))"
+            case 403: return "OpenAI wants you to verify your organization before it will edit images. Open Settings → API Key → Set Up Step by Step, step 3. (\(message))"
+            case 429: return "OpenAI is busy or limiting requests. Wait a minute and try again. (\(message))"
             case 400 where message.lowercased().contains("does not exist")
                         && message.lowercased().contains("model"):
                 return "OpenAI no longer offers this model. Pick another in Settings → AI model. (\(message))"
@@ -55,6 +57,26 @@ public enum OpenAIError: LocalizedError, Sendable {
         }
         return false
     }
+}
+
+extension OpenAIError {
+    /// The account has no money left (or hit its spending limit).
+    public var isOutOfCredit: Bool {
+        guard case .http(let status, let message) = self else { return false }
+        let m = message.lowercased()
+        return (status == 429 && m.contains("quota"))
+            || m.contains("insufficient_quota") || m.contains("billing hard limit")
+            || m.contains("billing_hard_limit") || m.contains("exceeded your current quota")
+    }
+}
+
+/// Pages in OpenAI's console the app sends people to. Realtors should never
+/// have to find these themselves.
+public enum OpenAILinks {
+    public static let signUp = URL(string: "https://platform.openai.com/signup")!
+    public static let billing = URL(string: "https://platform.openai.com/settings/organization/billing/overview")!
+    public static let verify = URL(string: "https://platform.openai.com/settings/organization/general")!
+    public static let apiKeys = URL(string: "https://platform.openai.com/api-keys")!
 }
 
 struct MultipartForm {

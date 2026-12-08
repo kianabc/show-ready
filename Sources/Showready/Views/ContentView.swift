@@ -20,11 +20,25 @@ struct ContentView: View {
                 await DemoRunner.run(store)
             } else {
                 store.importFromEnvironment()
+                // First launch with no key: offer the guided setup once.
+                if store.apiKey.isEmpty && !UserDefaults.standard.bool(forKey: "openAISetupOffered") {
+                    UserDefaults.standard.set(true, forKey: "openAISetupOffered")
+                    store.showSetup = true
+                }
             }
         }
         .alert("Showready", isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } })) {
             Button("OK") { store.alert = nil }
         } message: { Text(store.alert ?? "") }
+        .alert("Out of OpenAI credit", isPresented: $store.creditNeeded) {
+            Button("Add Credit") { NSWorkspace.shared.open(OpenAILinks.billing) }
+            Button("Later", role: .cancel) {}
+        } message: {
+            Text("Your OpenAI account ran out of money, so some photos weren't edited. Add credit on OpenAI's billing page, then click Edit again. Tip: turn on Auto recharge there so this doesn't happen mid-listing.")
+        }
+        .sheet(isPresented: $store.showSetup) {
+            OpenAISetupView().environmentObject(store)
+        }
     }
 
     private var projectView: some View {
@@ -109,8 +123,8 @@ struct EmptyStateView: View {
                 .foregroundStyle(.secondary)
             Button("Import Photos…") { ImportPanel.run(store) }.controlSize(.large)
             if store.apiKey.isEmpty {
-                SettingsLink { Text("Add your OpenAI API key in Settings") }
-                    .padding(.top, 6)
+                Button("Connect to OpenAI to use AI edits") { store.showSetup = true }
+                    .buttonStyle(.link).padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -285,6 +299,18 @@ struct ProjectsHomeView: View {
                     Text("Projects").foregroundStyle(.secondary)
                 }
                 Spacer()
+                if store.apiKey.isEmpty {
+                    Button { store.showSetup = true } label: {
+                        Label("Connect to OpenAI", systemImage: "key")
+                    }
+                    .controlSize(.large)
+                } else {
+                    Button { NSWorkspace.shared.open(OpenAILinks.billing) } label: {
+                        Label("Add Credit", systemImage: "creditcard")
+                    }
+                    .controlSize(.large)
+                    .help("Opens your OpenAI billing page")
+                }
                 Button { showNewProject = true } label: {
                     Label("New Project", systemImage: "plus")
                 }

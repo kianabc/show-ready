@@ -142,3 +142,17 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try OpenAIImageClient.parse(data: Data(#"{"error":{"message":"bad key"}}"#.utf8), status: 401))
     }
 }
+
+final class OpenAIErrorTests: XCTestCase {
+    func testOutOfCreditIsRecognisedAndPlain() {
+        let e = OpenAIError.http(status: 429, message: "You exceeded your current quota, please check your plan and billing details.")
+        XCTAssertTrue(e.isOutOfCredit)
+        XCTAssertFalse(e.isRetryable)
+        XCTAssertTrue(e.errorDescription!.contains("out of credit"))
+        let limit = OpenAIError.http(status: 400, message: "Billing hard limit has been reached")
+        XCTAssertTrue(limit.isOutOfCredit)
+        let busy = OpenAIError.http(status: 429, message: "Rate limit reached for requests")
+        XCTAssertFalse(busy.isOutOfCredit)
+        XCTAssertTrue(busy.isRetryable)
+    }
+}

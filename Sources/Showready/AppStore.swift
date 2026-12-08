@@ -142,6 +142,10 @@ final class AppStore: ObservableObject {
     @Published var calibration: Calibration { didSet { save(calibration, "calibration") } }
     @Published var ledger: SpendLedger { didSet { save(ledger, "ledger") } }
     @Published var apiKey: String { didSet { Keychain.save(apiKey) } }
+    /// Shows the step-by-step OpenAI setup sheet.
+    @Published var showSetup = false
+    /// An edit failed because the OpenAI account has no credit left.
+    @Published var creditNeeded = false
     @Published var isRunning = false
     @Published var alert: String?
     @Published var pendingBatch: (ids: [PhotoItem.ID], estimate: Double)?
@@ -663,7 +667,7 @@ final class AppStore: ObservableObject {
 
     func requestRun(_ ids: [PhotoItem.ID]) {
         guard !ids.isEmpty else { return }
-        guard !apiKey.isEmpty else { alert = OpenAIError.missingKey.errorDescription; return }
+        guard !apiKey.isEmpty else { showSetup = true; return }
         let est = estimate(ids: ids)
         if est > settings.confirmAbove {
             pendingBatch = (ids, est)
@@ -766,6 +770,7 @@ final class AppStore: ObservableObject {
         } catch let e as URLError where e.code == .cancelled {
             if let j = index(id) { photos[j].status = .idle }
         } catch {
+            if (error as? OpenAIError)?.isOutOfCredit == true { creditNeeded = true }
             if let j = index(id) { photos[j].status = .failed(error.localizedDescription) }
         }
     }

@@ -58,10 +58,32 @@ struct APIKeySettings: View {
     @State private var draft = ""
     @State private var status = ""
     @State private var testing = false
+    @State private var confirmRemove = false
+    @State private var showSetup = false   // its own sheet, not the main window's
 
     var body: some View {
         Form {
             Section {
+                if store.apiKey.isEmpty {
+                    Label("Not connected. AI edits need an OpenAI key.", systemImage: "key")
+                        .foregroundStyle(.orange)
+                } else {
+                    Label("Connected (key ending \(String(store.apiKey.suffix(4))))", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+                HStack {
+                    Button("Set Up Step by Step…") { showSetup = true }
+                        .buttonStyle(.borderedProminent)
+                    Button("Add Credit…") { NSWorkspace.shared.open(OpenAILinks.billing) }
+                    Spacer()
+                    Button("Remove Key…", role: .destructive) { confirmRemove = true }
+                        .disabled(store.apiKey.isEmpty)
+                }
+            } footer: {
+                Text("Add Credit opens your OpenAI billing page. Turn on Auto recharge there so edits never stop for lack of credit.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Paste a key directly") {
                 SecureField("OpenAI API key (sk-…)", text: $draft)
                 HStack {
                     Button("Save") {
@@ -69,20 +91,26 @@ struct APIKeySettings: View {
                         store.apiKey = draft
                         status = draft.isEmpty ? "Key removed." : "Saved to Keychain."
                     }
+                    .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                     Button("Test key") { Task { await test() } }.disabled(draft.isEmpty || testing)
                     if testing { ProgressView().controlSize(.small) }
                     Text(status).foregroundStyle(.secondary)
                 }
-            } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Create a key at platform.openai.com → API keys. The key is stored in your macOS Keychain and only sent to api.openai.com.")
-                    Text("GPT Image models may require Organization Verification in the OpenAI console. A 403 error usually means that step is missing.")
-                }
-                .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .onAppear { draft = store.apiKey }
+        .onChange(of: store.apiKey) { _, k in draft = k }
+        .confirmationDialog("Remove the OpenAI key from this Mac?", isPresented: $confirmRemove) {
+            Button("Remove Key", role: .destructive) {
+                store.apiKey = ""
+                draft = ""
+                status = "Key removed."
+            }
+        } message: {
+            Text("AI edits stop until a key is added again. Your OpenAI account and its credit are not affected.")
+        }
+        .sheet(isPresented: $showSetup) { OpenAISetupView().environmentObject(store) }
     }
 
     private func test() async {

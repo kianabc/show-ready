@@ -74,6 +74,8 @@ struct EditPanel: View {
             if let c = p.lastCost {
                 LabeledContent("Last run (actual)", value: c.dollarString)
             }
+            Button("Add credit to OpenAI…") { NSWorkspace.shared.open(OpenAILinks.billing) }
+                .buttonStyle(.link)
         }
     }
 
