@@ -805,6 +805,7 @@ final class AppStore: ObservableObject {
             // file is fine; dozens at once spike memory and get the app killed.
             let window = 3
             var unreadable: [String] = []
+            var showedNew = false
             await withTaskGroup(of: (URL, (PixelSize, NSImage?, PhotoKind)?).self) { group in
                 var iterator = newFiles.makeIterator()
                 func addNext() {
@@ -823,7 +824,12 @@ final class AppStore: ObservableObject {
                             self.photos.append(PhotoItem(url: url, size: size, thumbnail: thumb,
                                                          options: self.defaultOptions(for: kind),
                                                          listing: target))
-                            if self.selection.isEmpty, let first = self.photos.first { self.selection = [first.id] }
+                            // Show the first photo of what was just added, not
+                            // whatever happened to be first in the whole library.
+                            if !showedNew, let added = self.photos.last {
+                                showedNew = true
+                                self.selection = [added.id]
+                            }
                         }
                     } else {
                         unreadable.append(url.lastPathComponent)
