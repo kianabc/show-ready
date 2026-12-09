@@ -38,6 +38,9 @@ struct ContentView: View {
         .sheet(isPresented: $store.showSetup) {
             OpenAISetupView().environmentObject(store)
         }
+        .sheet(isPresented: $store.showEmailSignup, onDismiss: { store.finishEmailSignup() }) {
+            EmailSignupView().environmentObject(store)
+        }
     }
 
     private var projectView: some View {

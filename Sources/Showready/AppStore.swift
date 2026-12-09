@@ -161,6 +161,10 @@ struct AppSettings: Codable, Equatable {
     var numberedNames: Bool? = nil
     /// The caption model that last worked.
     var describeModel: String? = nil
+    /// New versions made so far, for timing the one-time email sign-up.
+    var editsMade: Int? = nil
+    /// The email sign-up has been shown (answered or dismissed); never ask again.
+    var emailAsked: Bool? = nil
 }
 
 enum PhotoSort: String, CaseIterable {
@@ -229,7 +233,9 @@ final class AppStore: ObservableObject {
     @Published var describing: Set<PhotoItem.ID> = []
     /// Same-room groups whose staging plan is being written.
     @Published var planningRooms: Set<String> = []
-    @Published var isRunning = false
+    @Published var isRunning = false { didSet { maybeAskForEmail() } }
+    /// Shows the one-time optional email sign-up.
+    @Published var showEmailSignup = false
     @Published var alert: String?
     @Published var pendingBatch: (ids: [PhotoItem.ID], estimate: Double)?
     @Published var listings: [String] = [] { didSet { scheduleLibrarySave() } }
@@ -714,6 +720,26 @@ final class AppStore: ObservableObject {
     /// Called after every result append. See `PhotoItem.versionsAdded`.
     private func applyAutoSelection(at j: Int, added: Int) {
         photos[j].versionsAdded(count: added)
+        settings.editsMade = (settings.editsMade ?? 0) + added
+        maybeAskForEmail()
+    }
+
+    /// Edits made before the optional email sign-up appears.
+    static let emailSignupAfterEdits = 8
+
+    /// Offers the email sign-up once, after a few edits, and only when nothing
+    /// is running, so it never interrupts a batch.
+    private func maybeAskForEmail() {
+        guard settings.emailAsked != true, !showEmailSignup, !isRunning,
+              (settings.editsMade ?? 0) >= Self.emailSignupAfterEdits,
+              !showSetup else { return }
+        showEmailSignup = true
+    }
+
+    /// Records that the sign-up was answered or dismissed, so it never returns.
+    func finishEmailSignup() {
+        settings.emailAsked = true
+        showEmailSignup = false
     }
 
     /// Moves the single selection up (-1) or down (+1) through the photos the
