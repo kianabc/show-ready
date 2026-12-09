@@ -64,6 +64,40 @@
   }
   .shot figcaption { margin-top: 14px; font-size: 14px; color: var(--muted); }
 
+  /* Before/after slider: the "after" image sits on top and is clipped to the
+     left of the handle, so dragging reveals more or less of it. */
+  .ba {
+    --pos: 50%;
+    position: relative; overflow: hidden; border-radius: 18px;
+    aspect-ratio: 1600 / 1066; cursor: ew-resize; user-select: none; touch-action: pan-y;
+    box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 30px 70px -30px rgba(0,0,0,.35);
+  }
+  .ba img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .ba .after { clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
+  .ba .line {
+    position: absolute; top: 0; bottom: 0; left: var(--pos); width: 2px; margin-left: -1px;
+    background: #fff; box-shadow: 0 0 12px rgba(0,0,0,.35); pointer-events: none;
+  }
+  .ba .knob {
+    position: absolute; top: 50%; left: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px;
+    border-radius: 50%; background: #fff; box-shadow: 0 4px 16px rgba(0,0,0,.3);
+    display: grid; place-items: center; color: #111;
+  }
+  .ba .knob svg { width: 22px; height: 22px; }
+  .ba .tag {
+    position: absolute; top: 16px; padding: 5px 12px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; color: #fff; background: rgba(0,0,0,.5);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none;
+    transition: opacity .2s;
+  }
+  .ba .tag.l { left: 16px; }
+  .ba .tag.r { right: 16px; }
+  .ba input {
+    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+    opacity: 0; cursor: ew-resize;
+  }
+  .ba:focus-within .knob { outline: 3px solid #0071e3; outline-offset: 3px; }
+
   .facts { margin: 64px 0 96px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
   .facts div { border-top: 1px solid var(--line); padding-top: 20px; }
   .facts h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
@@ -153,8 +187,17 @@
   </header>
 
   <figure class="shot">
-    <img src="before-after.jpg" width="1200" height="803"
-         alt="The same house: twilight edit on the left, the original daytime photo on the right.">
+    <div class="ba" id="ba">
+      <img src="before.jpg" width="1600" height="1066" alt="The original daytime photo of the house.">
+      <img class="after" src="after.jpg" width="1600" height="1066" alt="The same photo after a twilight edit in Show Ready.">
+      <span class="tag l">After</span>
+      <span class="tag r">Before</span>
+      <div class="line"><div class="knob">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg>
+      </div></div>
+      <input type="range" min="0" max="100" value="50" step="0.1" aria-label="Drag to compare before and after">
+    </div>
+    <figcaption>Drag the slider: twilight edit on the left, the original photo on the right. Same house, same walls and windows.</figcaption>
   </figure>
 
   <div class="facts">
@@ -189,6 +232,44 @@
 </footer>
 
 <script>
+  // Before/after slider. The range input does the dragging (mouse, touch and
+  // arrow keys); a short sweep on first view shows that it moves.
+  (() => {
+    const ba = document.getElementById('ba');
+    if (!ba) return;
+    const input = ba.querySelector('input');
+    const tags = ba.querySelectorAll('.tag');
+    const set = v => {
+      ba.style.setProperty('--pos', v + '%');
+      tags[0].style.opacity = v < 12 ? 0 : 1;
+      tags[1].style.opacity = v > 88 ? 0 : 1;
+    };
+    let touched = false;
+    input.addEventListener('input', () => { touched = true; set(+input.value); });
+    set(50);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const sweep = () => {
+      const keys = [[0, 50], [700, 78], [1500, 22], [2200, 50]];
+      const t0 = performance.now();
+      const ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+      const step = now => {
+        if (touched) return;
+        const t = now - t0;
+        let i = keys.findIndex(k => k[0] > t);
+        if (i === -1) { set(50); input.value = 50; return; }
+        const [ta, va] = keys[i - 1], [tb, vb] = keys[i];
+        const v = va + (vb - va) * ease((t - ta) / (tb - ta));
+        set(v); input.value = v;
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    const io = new IntersectionObserver(es => {
+      if (es.some(e => e.isIntersecting)) { io.disconnect(); setTimeout(sweep, 400); }
+    }, { threshold: .6 });
+    io.observe(ba);
+  })();
+
   // Progressive enhancement only: without JS the buttons still open the
   // releases page. Releases are listed (not /latest) because the rolling
   // "latest" CI build is a prerelease without a dmg.
