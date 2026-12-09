@@ -406,15 +406,30 @@ final class AppStore: ObservableObject {
         regenerateThumbnails()
     }
 
-    /// Thumbnails aren't snapshotted (hundreds of images of bytes for data the
-    /// originals already hold); rebuild them quietly after launch.
+    /// Thumbnails aren't snapshotted with the library; they come from a small
+    /// disk cache (`ImageTools.cachedThumbnail`), so they show almost at once.
+    /// Each project's cover photo goes first, then the rest, a few at a time.
     private func regenerateThumbnails() {
-        let pending = photos.filter { $0.thumbnail == nil }.map { ($0.id, $0.url) }
+        var pending = photos.filter { $0.thumbnail == nil }
+        var coverIDs = Set<PhotoItem.ID>()
+        for name in Set(photos.map(\.listing)) {
+            let items = photos.filter { $0.listing == name }
+            if let c = items.first(where: { $0.selectedIndex != nil }) ?? items.first { coverIDs.insert(c.id) }
+        }
+        pending.sort { coverIDs.contains($0.id) && !coverIDs.contains($1.id) }
+        let jobs = pending.map { ($0.id, $0.url) }
         Task {
-            for (id, url) in pending {
-                let thumb = await Task.detached(priority: .utility) { ImageTools.thumbnail(url) }.value
-                if let i = self.photos.firstIndex(where: { $0.id == id }) {
-                    self.photos[i].thumbnail = thumb
+            await withTaskGroup(of: (PhotoItem.ID, NSImage?).self) { group in
+                var next = 0
+                func add() {
+                    guard next < jobs.count else { return }
+                    let (id, url) = jobs[next]; next += 1
+                    group.addTask(priority: .userInitiated) { (id, ImageTools.cachedThumbnail(url)) }
+                }
+                for _ in 0..<4 { add() }
+                for await (id, thumb) in group {
+                    if let i = self.photos.firstIndex(where: { $0.id == id }) { self.photos[i].thumbnail = thumb }
+                    add()
                 }
             }
         }
@@ -707,11 +722,18 @@ final class AppStore: ObservableObject {
     }
 
     var approvedIDs: [PhotoItem.ID] { visiblePhotos.filter { $0.approved && $0.chosenResult != nil }.map(\.id) }
-    /// True when several photos are highlighted (not just one room's angles):
-    /// Save then covers only those.
-    var savesHighlighted: Bool { selection.count > 1 && singleFocus == nil }
-    /// What the Save button saves: the highlighted photos that are ready when
-    /// several are highlighted, otherwise every ready photo in the list.
+    /// True when some, but not all, of the list is highlighted: Save then
+    /// covers only those. One highlighted photo saves just that photo.
+    var savesHighlighted: Bool { !selection.isEmpty && !allSelected }
+    /// Every photo in the current list is highlighted.
+    var allSelected: Bool {
+        let ids = visiblePhotos.map(\.id)
+        return !ids.isEmpty && ids.allSatisfy { selection.contains($0) }
+    }
+    /// Highlights every photo in the current list, so Save covers them all.
+    func selectAll() { selection = Set(visiblePhotos.map(\.id)) }
+    /// What the Save button saves: the highlighted photos that are ready,
+    /// or every ready photo when nothing (or everything) is highlighted.
     var saveIDs: [PhotoItem.ID] {
         savesHighlighted ? approvedIDs.filter { selection.contains($0) } : approvedIDs
     }
@@ -813,7 +835,7 @@ final class AppStore: ObservableObject {
                     group.addTask {
                         await Task.detached(priority: .userInitiated) { () -> (URL, (PixelSize, NSImage?, PhotoKind)?) in
                             guard let size = ImageTools.pixelSize(url) else { return (url, nil) }
-                            return (url, (size, ImageTools.thumbnail(url), ImageTools.guessKind(url)))
+                            return (url, (size, ImageTools.cachedThumbnail(url), ImageTools.guessKind(url)))
                         }.value
                     }
                 }
@@ -1403,7 +1425,7 @@ final class AppStore: ObservableObject {
         let ids = saveIDs
         guard !ids.isEmpty else {
             alert = savesHighlighted
-                ? "None of the highlighted photos has a version picked yet. Click the version you want in the strip above a photo, or click a single photo to save the whole list."
+                ? "None of the highlighted photos has a version picked yet. Click the version you want in the strip above a photo, or click Select All to save the whole list."
                 : "No versions selected in this listing. Open a photo and click the version you want in the strip above it."
             return
         }

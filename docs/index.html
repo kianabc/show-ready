@@ -97,6 +97,15 @@
     opacity: 0; cursor: ew-resize;
   }
   .ba:focus-within .knob { outline: 3px solid #0071e3; outline-offset: 3px; }
+  .seg {
+    display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 14px;
+    border-radius: 999px; background: rgba(0,0,0,.06);
+  }
+  .seg button {
+    font: inherit; font-size: 14px; font-weight: 600; padding: 6px 18px;
+    border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer;
+  }
+  .seg button[aria-selected="true"] { background: #fff; color: #111; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 
   .facts { margin: 64px 0 96px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
   .facts div { border-top: 1px solid var(--line); padding-top: 20px; }
@@ -187,8 +196,12 @@
   </header>
 
   <figure class="shot">
-    <div class="ba" id="ba">
-      <img src="before.jpg" width="1600" height="1066" alt="The original daytime photo of the house.">
+    <div class="seg" role="tablist" aria-label="Example">
+      <button type="button" role="tab" aria-selected="true" data-ex="exterior">Exterior</button>
+      <button type="button" role="tab" aria-selected="false" data-ex="interior">Interior</button>
+    </div>
+    <div class="ba">
+      <img class="before" src="before.jpg" width="1600" height="1066" alt="The original daytime photo of the house.">
       <img class="after" src="after.jpg" width="1600" height="1066" alt="The same photo after a twilight edit in Show Ready.">
       <span class="tag l">After</span>
       <span class="tag r">Before</span>
@@ -197,7 +210,7 @@
       </div></div>
       <input type="range" min="0" max="100" value="50" step="0.1" aria-label="Drag to compare before and after">
     </div>
-    <figcaption>Drag the slider: twilight edit on the left, the original photo on the right. Same house, same walls and windows.</figcaption>
+    <figcaption id="ba-cap">Drag the slider: twilight edit on the left, the original photo on the right. Same house, same walls and windows.</figcaption>
   </figure>
 
   <div class="facts">
@@ -234,9 +247,7 @@
 <script>
   // Before/after slider. The range input does the dragging (mouse, touch and
   // arrow keys); a short sweep on first view shows that it moves.
-  (() => {
-    const ba = document.getElementById('ba');
-    if (!ba) return;
+  document.querySelectorAll('.ba').forEach(ba => {
     const input = ba.querySelector('input');
     const tags = ba.querySelectorAll('.tag');
     const set = v => {
@@ -268,6 +279,31 @@
       if (es.some(e => e.isIntersecting)) { io.disconnect(); setTimeout(sweep, 400); }
     }, { threshold: .6 });
     io.observe(ba);
+  });
+
+  // Exterior / Interior switch: swaps the slider's pictures and caption.
+  (() => {
+    const ex = {
+      exterior: { before: 'before.jpg', after: 'after.jpg',
+        beforeAlt: 'The original daytime photo of the house.',
+        afterAlt: 'The same photo after a twilight edit in Show Ready.',
+        cap: 'Drag the slider: twilight edit on the left, the original photo on the right. Same house, same walls and windows.' },
+      interior: { before: 'interior-before.jpg', after: 'interior-after.jpg',
+        beforeAlt: 'The original photo of an empty living room, shot with a wide lens.',
+        afterAlt: 'The same room after Show Ready: brighter, lens bend fixed, clutter removed and virtually staged.',
+        cap: 'Drag the slider: brighter light, the wide-lens bend straightened, cords and clutter gone, and optional virtual staging. Same walls, doors and stairs.' },
+    };
+    const ba = document.querySelector('.ba');
+    const before = ba.querySelector('.before'), after = ba.querySelector('.after');
+    const cap = document.getElementById('ba-cap');
+    new Image().src = ex.interior.before; new Image().src = ex.interior.after;
+    document.querySelectorAll('.seg button').forEach(btn => btn.addEventListener('click', () => {
+      const e = ex[btn.dataset.ex];
+      document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-selected', b === btn));
+      before.src = e.before; before.alt = e.beforeAlt;
+      after.src = e.after; after.alt = e.afterAlt;
+      cap.textContent = e.cap;
+    }));
   })();
 
   // Progressive enhancement only: without JS the buttons still open the

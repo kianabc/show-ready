@@ -171,6 +171,15 @@ struct LibraryView: View {
                     let n = store.saveIDs.count
                     let some = store.savesHighlighted
                     if store.approvedIDs.count > 0 {
+                        HStack {
+                            Text(some ? "Saving only the highlighted photo\(store.selection.count == 1 ? "" : "s")." : "Saving every ready photo.")
+                                .font(.callout).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Select All") { store.selectAll() }
+                                .controlSize(.small)
+                                .disabled(store.allSelected)
+                                .help("Highlights every photo in this list, so Save covers them all.")
+                        }
                         Toggle(isOn: Binding(get: { store.numberedNames }, set: { store.numberedNames = $0 })) {
                             Text("Name files in order (01 - Kitchen…)").font(.callout)
                         }
@@ -192,7 +201,7 @@ struct LibraryView: View {
                         .tint(.blue)
                         .controlSize(.large)
                         .disabled(n == 0)
-                        .help(some ? "Saves the highlighted photos that have a version picked. Click a single photo to save the whole list." : "Saves every photo in this list that has a version picked.")
+                        .help(some ? "Saves the highlighted photos that have a version picked. Click Select All to save the whole list." : "Saves every photo in this list that has a version picked.")
                     }
                 }
                 .padding(10).background(.bar)
@@ -574,7 +583,7 @@ actor ThumbnailCache {
 
     func image(for url: URL) async -> NSImage? {
         if let hit = images[url] { return hit }
-        let img = await Task.detached(priority: .utility) { ImageTools.thumbnail(url, maxEdge: 200) }.value
+        let img = await Task.detached(priority: .userInitiated) { ImageTools.cachedThumbnail(url, maxEdge: 200) }.value
         if let img { images[url] = img }
         return img
     }

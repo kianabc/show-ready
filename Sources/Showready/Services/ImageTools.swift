@@ -46,6 +46,41 @@ enum ImageTools {
         return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
 
+    /// Small thumbnails kept on disk so the library and project covers show
+    /// at once on launch instead of being rebuilt from full-size originals.
+    /// Keyed by the photo's path, size and modification date, so an edited
+    /// or replaced file gets a fresh one.
+    static let thumbCacheDir: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Showready/Thumbnails", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+
+    private static func thumbCacheURL(_ url: URL, maxEdge: Int) -> URL? {
+        guard let a = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let date = a[.modificationDate] as? Date else { return nil }
+        let size = (a[.size] as? NSNumber)?.int64Value ?? 0
+        let key = "\(url.path)|\(size)|\(date.timeIntervalSince1970)|\(maxEdge)"
+        // FNV-1a: stable across launches (Swift's hashValue is not).
+        var h: UInt64 = 0xcbf29ce484222325
+        for b in key.utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
+        return thumbCacheDir.appendingPathComponent(String(h, radix: 16) + ".jpg")
+    }
+
+    /// `thumbnail(_:maxEdge:)`, served from the disk cache when it can be.
+    static func cachedThumbnail(_ url: URL, maxEdge: Int = 600) -> NSImage? {
+        let cacheURL = thumbCacheURL(url, maxEdge: maxEdge)
+        if let c = cacheURL, let img = NSImage(contentsOf: c) { return img }
+        guard let img = thumbnail(url, maxEdge: maxEdge) else { return nil }
+        if let c = cacheURL, let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil),
+           let dest = CGImageDestinationCreateWithURL(c as CFURL, UTType.jpeg.identifier as CFString, 1, nil) {
+            CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+            CGImageDestinationFinalize(dest)
+        }
+        return img
+    }
+
     /// Scales so the long edge equals `longEdge` (up or down) with Lanczos.
     static func scaled(_ img: CIImage, longEdge: Int) -> CIImage {
         let long = max(img.extent.width, img.extent.height)
