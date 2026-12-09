@@ -246,7 +246,8 @@
 
 <script>
   // Before/after slider. The range input does the dragging (mouse, touch and
-  // arrow keys); a short sweep on first view shows that it moves.
+  // arrow keys). Once per session, when the whole picture is in view, it
+  // sweeps right, left and back to the middle to show that it moves.
   document.querySelectorAll('.ba').forEach(ba => {
     const input = ba.querySelector('input');
     const tags = ba.querySelectorAll('.tag');
@@ -260,7 +261,7 @@
     set(50);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const sweep = () => {
-      const keys = [[0, 50], [700, 78], [1500, 22], [2200, 50]];
+      const keys = [[0, 50], [800, 85], [1900, 15], [2700, 50]];
       const t0 = performance.now();
       const ease = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
       const step = now => {
@@ -275,9 +276,15 @@
       };
       requestAnimationFrame(step);
     };
+    // Once per browser session, when the whole picture is on screen.
+    const seen = () => { try { return sessionStorage.getItem('baSwept'); } catch { return null; } };
+    if (seen()) return;
     const io = new IntersectionObserver(es => {
-      if (es.some(e => e.isIntersecting)) { io.disconnect(); setTimeout(sweep, 400); }
-    }, { threshold: .6 });
+      if (!es.some(e => e.intersectionRatio >= .95)) return;
+      io.disconnect();
+      try { sessionStorage.setItem('baSwept', '1'); } catch {}
+      setTimeout(sweep, 400);
+    }, { threshold: [.95, 1] });
     io.observe(ba);
   });
 
