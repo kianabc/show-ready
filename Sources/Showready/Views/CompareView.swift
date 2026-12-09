@@ -134,11 +134,14 @@ struct CompareView: View {
         }
         return HStack(alignment: .bottom, spacing: 8) {
             Image(systemName: "wand.and.sparkles")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.white.opacity(0.85))
                 .padding(.bottom, 5)
             TextField("", text: $change,
-                      prompt: Text("Change version \(n)… e.g. add a sofa facing the TV"), axis: .vertical)
+                      prompt: Text("Change version \(n)… e.g. add a sofa facing the TV")
+                        .foregroundColor(.white.opacity(0.6)), axis: .vertical)
                 .textFieldStyle(.plain)
+                .foregroundStyle(.white)
+                .font(.body)
                 .lineLimit(1...4)
                 .padding(.vertical, 5)
                 .onSubmit(submit)
@@ -146,12 +149,15 @@ struct CompareView: View {
                 Text("Change").fontWeight(.semibold).padding(.horizontal, 4)
             }
             .buttonStyle(.borderedProminent)
+            .tint(.blue)
             .disabled(empty || store.isRunning)
             .help("Starts from version \(n) as it is and makes only this change. About \(store.estimate(for: photo).dollars.dollarString). The result is added as a new version.")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.primary.opacity(0.12)))
+        // A solid dark bar so the text reads over any photo, light or dark.
+        .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.18)))
+        .environment(\.colorScheme, .dark)
         .shadow(color: .black.opacity(0.25), radius: 10, y: 3)
     }
 

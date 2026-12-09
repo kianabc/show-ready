@@ -8,6 +8,9 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 ### Added
 - After a few edits, a one-time optional sign-up for update emails. Only the email and app version are sent; "No Thanks" means it never asks again.
 
+### Fixed
+- The Change bar on the photo was hard to read over light photos. It's now a solid dark bar with white text.
+
 ## [0.9.1] — 2026-12-08
 
 ### Added
