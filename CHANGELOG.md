@@ -3,7 +3,7 @@
 All notable changes to Showready. One section per release, newest first.
 Versions follow semantic versioning: patch for fixes, minor for features.
 
-## [Unreleased]
+## [0.9.2] — 2026-12-08
 
 ### Added
 - After a few edits, a one-time optional sign-up for update emails. Only the email and app version are sent; "No Thanks" means it never asks again.
