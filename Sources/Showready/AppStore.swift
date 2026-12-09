@@ -787,14 +787,17 @@ final class AppStore: ObservableObject {
             }
         }
         let exts: Set<String> = ["jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "dng", "cr2", "cr3", "nef", "arw"]
-        let known = Set(photos.map(\.url))
+        // Duplicates are judged per project: the same original can be used in
+        // another project, just not twice in this one.
+        let target = currentListing ?? ""
+        let known = Set(photos.filter { $0.listing == target }.map(\.url))
         let images = files.filter { exts.contains($0.pathExtension.lowercased()) }
         let newFiles = images.filter { !known.contains($0) }
         guard !newFiles.isEmpty else {
             // Say why nothing happened instead of doing nothing.
             alert = images.isEmpty
                 ? "No photos found in what you added. Show Ready takes JPEG, HEIC, PNG, TIFF and camera RAW files."
-                : "Those photos are already imported."
+                : "Those photos are already in this project."
             return
         }
         Task {
@@ -816,10 +819,10 @@ final class AppStore: ObservableObject {
                 for _ in 0..<window { addNext() }
                 for await (url, loaded) in group {
                     if let (size, thumb, kind) = loaded {
-                        if !self.photos.contains(where: { $0.url == url }) {
+                        if !self.photos.contains(where: { $0.url == url && $0.listing == target }) {
                             self.photos.append(PhotoItem(url: url, size: size, thumbnail: thumb,
                                                          options: self.defaultOptions(for: kind),
-                                                         listing: self.currentListing ?? ""))
+                                                         listing: target))
                             if self.selection.isEmpty, let first = self.photos.first { self.selection = [first.id] }
                         }
                     } else {

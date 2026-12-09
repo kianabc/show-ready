@@ -10,6 +10,7 @@ Versions follow semantic versioning: patch for fixes, minor for features.
 
 ### Fixed
 - The Change bar on the photo was hard to read over light photos. It's now a solid dark bar with white text.
+- Adding photos to a new project said "already imported" when they were in another project. The same photos can now go in any number of projects; only duplicates within one project are skipped.
 
 ## [0.9.1] — 2026-12-08
 
