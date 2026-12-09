@@ -98,7 +98,7 @@
   }
   .ba:focus-within .knob { outline: 3px solid #0071e3; outline-offset: 3px; }
   .seg {
-    display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 14px;
+    display: flex; width: fit-content; margin-left: auto; margin-right: auto; gap: 2px; padding: 3px; margin-bottom: 14px;
     border-radius: 999px; background: rgba(0,0,0,.06);
   }
   .seg button {
@@ -108,9 +108,21 @@
   .seg button[aria-selected="true"] { background: #fff; color: #111; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 
   .facts { margin: 64px 0 96px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
-  .facts div { border-top: 1px solid var(--line); padding-top: 20px; }
-  .facts h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
-  .facts p { margin-top: 4px; color: var(--muted); }
+  .facts > div {
+    padding: 26px 24px 28px; border-radius: 20px;
+    background: linear-gradient(180deg, #fff, #f7f7f9);
+    border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 32px -18px rgba(0,0,0,.18);
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  .facts > div:hover { transform: translateY(-3px); box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 20px 40px -18px rgba(0,0,0,.25); }
+  .facts .ico {
+    width: 40px; height: 40px; border-radius: 12px; margin-bottom: 16px;
+    display: grid; place-items: center; color: #fff;
+  }
+  .facts .ico svg { width: 20px; height: 20px; }
+  .facts h3 { font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+  .facts p { margin-top: 6px; color: var(--muted); }
   section { padding: 120px 0 0; }
   .eyebrow { font-size: 14px; font-weight: 600; color: var(--blue); letter-spacing: .01em; }
   h2 {
@@ -210,18 +222,16 @@
       </div></div>
       <input type="range" min="0" max="100" value="50" step="0.1" aria-label="Drag to compare before and after">
     </div>
-    <figcaption id="ba-cap">Drag the slider: twilight edit on the left, the original photo on the right. Same house, same walls and windows.</figcaption>
   </figure>
 
   <div class="facts">
-    <div><h3>Quick Enhance</h3><p>Free. Runs on your Mac.</p></div>
-    <div><h3>AI edits</h3><p>About 3¢ a photo. No subscription.</p></div>
-    <div><h3>House stays the house</h3><p>Walls, windows and view are locked.</p></div>
+    <div><span class="ico" style="background:linear-gradient(135deg,#ff9f0a,#ff6b00)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v2M12 19v2M5 12H3M21 12h-2M6.3 6.3 4.9 4.9M19.1 19.1l-1.4-1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/><circle cx="12" cy="12" r="4"/></svg></span><h3>Quick Enhance</h3><p>Free. Runs on your Mac.</p></div>
+    <div><span class="ico" style="background:linear-gradient(135deg,#5e5ce6,#bf5af2)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><h3>AI edits</h3><p>About 3¢ a photo. No subscription.</p></div>
+    <div><span class="ico" style="background:linear-gradient(135deg,#30d158,#0a9d4a)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><rect x="10" y="14" width="4" height="6"/></svg></span><h3>House stays the house</h3><p>Walls, windows and view are locked.</p></div>
   </div>
 
   <section class="video" id="how-to">
     <h2>See how it works</h2>
-    <p>A short walk-through: add photos, enhance them, pick the best version and save.</p>
     <div class="player">
       <iframe src="https://www.youtube-nocookie.com/embed/OR8Ug_7tUI0?rel=0"
               title="How to use Rocco Show Ready" loading="lazy"
@@ -293,23 +303,19 @@
     const ex = {
       exterior: { before: 'before.jpg', after: 'after.jpg',
         beforeAlt: 'The original daytime photo of the house.',
-        afterAlt: 'The same photo after a twilight edit in Show Ready.',
-        cap: 'Drag the slider: twilight edit on the left, the original photo on the right. Same house, same walls and windows.' },
+        afterAlt: 'The same photo after a twilight edit in Show Ready.' },
       interior: { before: 'interior-before.jpg', after: 'interior-after.jpg',
         beforeAlt: 'The original photo of an empty living room, shot with a wide lens.',
-        afterAlt: 'The same room after Show Ready: brighter, lens bend fixed, clutter removed and virtually staged.',
-        cap: 'Drag the slider: brighter light, the wide-lens bend straightened, cords and clutter gone, and optional virtual staging. Same walls, doors and stairs.' },
+        afterAlt: 'The same room after Show Ready: brighter, lens bend fixed, clutter removed and virtually staged.' },
     };
     const ba = document.querySelector('.ba');
     const before = ba.querySelector('.before'), after = ba.querySelector('.after');
-    const cap = document.getElementById('ba-cap');
     new Image().src = ex.interior.before; new Image().src = ex.interior.after;
     document.querySelectorAll('.seg button').forEach(btn => btn.addEventListener('click', () => {
       const e = ex[btn.dataset.ex];
       document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-selected', b === btn));
       before.src = e.before; before.alt = e.beforeAlt;
       after.src = e.after; after.alt = e.afterAlt;
-      cap.textContent = e.cap;
     }));
   })();
 
