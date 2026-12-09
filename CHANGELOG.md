@@ -3,7 +3,7 @@
 All notable changes to Showready. One section per release, newest first.
 Versions follow semantic versioning: patch for fixes, minor for features.
 
-## [Unreleased]
+## [0.9.3] — 2026-12-08
 
 ### Fixed
 - Adding photos always jumped to the very first photo ever imported. It now shows a photo you just added.
