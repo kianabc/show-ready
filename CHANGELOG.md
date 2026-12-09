@@ -3,7 +3,7 @@
 All notable changes to Showready. One section per release, newest first.
 Versions follow semantic versioning: patch for fixes, minor for features.
 
-## [Unreleased]
+## [0.9.4] — 2026-12-09
 
 ### Added
 - "Select All" button above Save, so saving the whole list is one click.
